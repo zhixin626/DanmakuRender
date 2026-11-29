@@ -44,10 +44,11 @@ numpy==2.5.4
 av==15.1.0
 matplotlib
 fonttools
-opencv-python
+# mediapipe pulls opencv-contrib-python (avoid installing opencv-python alongside it)
+mediapipe
 
 # -- NVIDIA GPU renderer (engine: gpu_render) --
-# Needs an NVIDIA GPU, a recent driver and FFmpeg/ffprobe on PATH; see README-gpu.md.
+# Needs an NVIDIA GPU, a recent driver and FFmpeg/ffprobe on PATH; see README.md.
 cupy-cuda12x==14.2.0
 pynvvideocodec==2.2.4
 nvidia-cuda-nvrtc-cu12==12.9.86
