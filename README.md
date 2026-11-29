@@ -28,7 +28,7 @@ py -3.12 -m venv venv
 ```
 
 - `--config` 指定全局配置，默认 `configs/global.yml`
-- `--debug` 调试日志，`--skip_update` 跳过版本检查，`--version` 查看版本
+- `--debug` 调试日志，`--version` 查看版本
 
 启动后打开 WebUI：http://localhost:5000 （端口见 `webservice_kernel_args.port`），可以查看录制状态、渲染/上传进度和日志。
 

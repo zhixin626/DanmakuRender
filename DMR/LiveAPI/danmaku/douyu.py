@@ -63,35 +63,6 @@ def get_douyu_gift_info(gid: int):
     except Exception as e:
         return None
 
-# --- 弹幕原始消息采样（用于反推协议格式：开通会员消息 + 其他未识别类型消息） ---
-_sample_counter = {}
-_sample_limit = 10
-_sample_dir = "douyu_unknown_samples"
-
-def sample_raw_message(msg_type, msg):
-    """对指定 msg_type 各采样最多 _sample_limit 条，落盘成按类型分类的 jsonl
-    返回 True 表示本次成功写入了一条新样本，False 表示已达到上限/写入失败"""
-    cnt = _sample_counter.get(msg_type, 0)
-    if cnt >= _sample_limit:
-        return False
-    _sample_counter[msg_type] = cnt + 1
-    try:
-        os.makedirs(_sample_dir, exist_ok=True)
-        path = os.path.join(_sample_dir, f"{msg_type}.jsonl")
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(msg, ensure_ascii=False) + "\n")
-        return True
-    except Exception as e:
-        logger.info(f"{RED}【SAMPLE】{RESET}采样原始弹幕消息失败: {e}")
-        return False
-
-
-RED = "\033[31m"
-YELLOW = "\033[33m"
-GREEN = "\033[32m"
-BLUE = "\033[34m"
-RESET = "\033[0m"
-
 
 def parse_stt(data: bytes) -> list:
     """斗鱼 STT(键@=值/) 文本协议的原始字节 -> dict 列表（每个 dict 即 decode_msg 里的 j）。
@@ -228,9 +199,8 @@ class Douyu(DMAPI):
                 elif msg_type == "enter":
                     pass   # 进场暂不入列
 
-                else:  # 理解不了的：采样 + 原样塞进 BaseDanmaku.raw，content 放 j 便于 --all 查看
+                else:  # 未识别消息原样放入 BaseDanmaku.raw，content 放 j 便于 --all 查看
                     raw_type = j.get("type", "unknown")
-                    # sample_raw_message(raw_type, j)
                     msgs.append(BaseDanmaku(
                         dtype=raw_type,
                         raw=j,

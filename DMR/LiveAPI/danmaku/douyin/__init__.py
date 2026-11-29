@@ -218,91 +218,9 @@ class Douyin:
     heartbeat = b':\x02hb'
     heartbeatInterval = 10
 
-    # --- 未识别消息采样（用于反推协议格式，如开通会员消息） ---
-    _unknown_sample_limit = 10
-    _unknown_sample_base_dir = "douyin_unknown_samples"
-
-    @staticmethod
-    def _safe_sample_name(name):
-        return re.sub(r'[^\w.\-]', '_', str(name))[:80] or 'unknown'
-
-    def _configure_unknown_sampling(self, room_id, session_id):
-        """设置当前直播场次；旧样本由新样本逐条滚动覆盖。"""
-        self._unknown_sample_counter = {}
-        self._unknown_sample_session_id = str(session_id)
-        self._unknown_sample_dir = os.path.join(
-            self._unknown_sample_base_dir,
-            self._safe_sample_name(room_id),
-        )
-
-        try:
-            os.makedirs(self._unknown_sample_dir, exist_ok=True)
-            marker_path = os.path.join(self._unknown_sample_dir, '.session')
-            with open(marker_path, 'w', encoding='utf-8') as f:
-                f.write(self._unknown_sample_session_id)
-        except Exception as e:
-            logger.warning("初始化抖音未识别消息采样失败: %s", e)
-            self._unknown_sample_dir = None
-
-    def _sample_unknown_message(self, msg):
-        """对未识别的 method 每场直播采样最多 10 条。"""
-        if not self._unknown_sample_dir:
-            return
-
-        method = msg.method or 'unknown'
-        path = os.path.join(
-            self._unknown_sample_dir,
-            f"{self._safe_sample_name(method)}.jsonl",
-        )
-        count = self._unknown_sample_counter.get(method)
-        if count is None:
-            count = 0
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    for line in f:
-                        try:
-                            record = json.loads(line)
-                        except (TypeError, ValueError):
-                            continue
-                        if str(record.get('session_id')) == self._unknown_sample_session_id:
-                            count += 1
-            except OSError:
-                pass
-            self._unknown_sample_counter[method] = count
-
-        if count >= self._unknown_sample_limit:
-            return
-
-        try:
-            record = {
-                "time": datetime.now().astimezone().isoformat(timespec='milliseconds'),
-                "session_id": self._unknown_sample_session_id,
-                "method": method,
-                "msgId": msg.msgId,
-                "decoded": _decode_protobuf_raw(msg.payload),
-            }
-            try:
-                with open(path, 'r', encoding='utf-8') as f:
-                    lines = [line for line in f if line.strip()]
-            except OSError:
-                lines = []
-
-            lines.append(json.dumps(record, ensure_ascii=False) + "\n")
-            lines = lines[-self._unknown_sample_limit:]
-            temp_path = f"{path}.tmp"
-            with open(temp_path, 'w', encoding='utf-8') as f:
-                f.writelines(lines)
-            os.replace(temp_path, path)
-            self._unknown_sample_counter[method] = count + 1
-        except Exception as e:
-            logger.warning("采样抖音未识别弹幕消息失败: %s", e)
-
     def __init__(self, dm_cookie_path: str = None) -> None:
         self.headers = {}
         self._using_login_cookie = False
-        self._unknown_sample_counter = {}
-        self._unknown_sample_session_id = None
-        self._unknown_sample_dir = None
         self._room_id = ''
         self._gift_tracker = _GiftDeltaTracker()
         self._set_identity(dm_cookie_path)
@@ -364,7 +282,6 @@ class Douyin:
 
             room_info = rooms[0]
             self._room_id = str(room_info['id_str'])
-            self._configure_unknown_sampling(room_id, room_info['id_str'])
             USER_UNIQUE_ID = DouyinDanmakuUtils.get_user_unique_id()
             VERSION_CODE = 180800 # https://lf-cdn-tos.bytescm.com/obj/static/webcast/douyin_live/7697.782665f8.js -> a.ry
             WEBCAST_SDK_VERSION = "1.0.14-beta.0" # https://lf-cdn-tos.bytescm.com/obj/static/webcast/douyin_live/7697.782665f8.js -> ee.VERSION
@@ -507,12 +424,10 @@ class Douyin:
                             price_cny=None, color='ffffff', timestamp=now,
                             raw=star_guard['raw']))
                     else:
-                        self._sample_unknown_message(msg)
                         msgs.append(BaseDanmaku(
                             dtype=method, raw=msg, timestamp=now, content=method))
 
-                else:                                              # 理解不了的：采样 + 原样塞进 BaseDanmaku.raw
-                    self._sample_unknown_message(msg)
+                else:                                              # 未识别消息原样放入 BaseDanmaku.raw
                     msgs.append(BaseDanmaku(dtype=method, raw=msg, timestamp=now, content=method))
 
             except Exception as e:
