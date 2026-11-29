@@ -1,6 +1,10 @@
 from ..utils import *
 import logging
 
+from .bilibili import bilibili
+from .douyin import douyin
+from .douyu import douyu
+
 logger = logging.getLogger(__name__)
 
 
@@ -13,29 +17,14 @@ class LiveAPI():
             self.platform, self.rid = platform, rid
             self.raw_url = concat_rid(platform, rid)
 
-        if self.platform in ['huya']:
-            from .huya import huya
-            self.api_class = huya(rid=self.rid)
-        elif self.platform in ['douyu']:
-            from .douyu import douyu
+        if self.platform == 'douyu':
             self.api_class = douyu(rid=self.rid)
-        elif self.platform in ['bilibili']:
-            from .bilibili import bilibili
+        elif self.platform == 'bilibili':
             self.api_class = bilibili(rid=self.rid)
-        elif self.platform in ['douyin']:
-            from .douyin import douyin
+        elif self.platform == 'douyin':
             self.api_class = douyin(rid=self.rid)
-        elif self.platform in ['cc']:
-            from .cc import cc
-            self.api_class = cc(rid=self.rid)
-        elif self.platform in ['twitch']:
-            from .twitch import twitch
-            self.api_class = twitch(rid=self.rid)
         else:
-            logger.warning(f'平台 {self.platform, self.rid}: {self.raw_url} 可能不受支持，即将使用默认API.')
-            from .defaultapi import defaultapi
-            self.api_class = defaultapi(self.raw_url)
-            # raise NotImplementedError(f'Platform {platform} is not supported.')
+            raise NotImplementedError(f'不支持的直播平台: {self.platform} ({self.raw_url})')
 
     def GetStreamerInfo(self) -> StreamerInfo:
         try:

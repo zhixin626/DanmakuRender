@@ -1,10 +1,19 @@
 import os
 import hashlib
+import random
+import jsengine
+from DMR.LiveAPI.douyin import douyin_utils
+
+_WEBMSSDK_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'webmssdk.js')
+with open(_WEBMSSDK_PATH, 'r', encoding='utf-8') as _f:
+    _WEBMSSDK_JS = _f.read()
 
 
 class DouyinDanmakuUtils:
     @staticmethod
     def load_webmssdk(js_file: str):
+        if js_file == 'webmssdk.js':
+            return _WEBMSSDK_JS
         dir_path = os.path.dirname(os.path.realpath(__file__))
         js_path = os.path.join(dir_path, js_file)
         with open(js_path, 'r', encoding='utf-8') as f:
@@ -12,7 +21,6 @@ class DouyinDanmakuUtils:
 
     @staticmethod
     def get_user_unique_id() -> str:
-        import random
         return str(random.randint(7300000000000000000, 7999999999999999999))
 
     @staticmethod
@@ -22,8 +30,6 @@ class DouyinDanmakuUtils:
 
     @staticmethod
     def get_signature(x_ms_stub: str):
-        from DMR.LiveAPI.douyin import douyin_utils
-        import jsengine
         ctx = jsengine.jsengine()
         user_agent = douyin_utils.get_headers()['user-agent']
         js_dom = f"""

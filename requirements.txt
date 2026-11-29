@@ -18,9 +18,6 @@ quickjs
 
 # -- Live stream download --
 stream-gears
-streamlink
-yt-dlp
-yutto
 
 # -- Config / utilities --
 pyyaml

@@ -6,14 +6,8 @@ from typing import Optional
 import requests
 import urllib
 import json
-try:
-    from .BaseAPI import BaseAPI
-except ImportError:
-    from BaseAPI import BaseAPI
-try:
-    from .abogus import ABogus
-except ImportError:
-    from abogus import ABogus
+from .BaseAPI import BaseAPI
+from .abogus import ABogus
 from DMR.utils import random_user_agent
 from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 

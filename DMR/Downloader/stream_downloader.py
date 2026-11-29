@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError, w
 from os.path import join,exists,splitext
 from datetime import datetime
 from DMR.Downloader.Danmaku import DanmakuDownloader
+from .ffmpeg import FFmpegDownloader
+from .streamgears import StreamgearsDownloader
 from DMR.LiveAPI import *
 from DMR.utils import *
 from pathlib import Path
@@ -348,45 +350,20 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
             raise StreamUnavailableError(f'{self.taskname}: 无法获取直播流地址（可能是加密/密码房间）')
         stream_request_header = self.liveapi.GetStreamHeader()
         width, height = FFprobe.get_resolution(stream_url, stream_request_header)
-        # 斗鱼和虎牙的直播地址只能用一次，所以要重新获取
-        if self.plat == 'douyu' or self.plat == 'huya':
+        # 斗鱼的直播地址只能用一次，所以要重新获取
+        if self.plat == 'douyu':
             stream_url = self.liveapi.GetStreamURL(**self.stream_option)
 
         this_engine = self.engine
         if this_engine == 'auto':
-            # B站规则：带有bluray的hls流使用pyrequests，普通的hls流使用ffmpeg，flv流使用streamgears
-            if self.plat == 'bilibili':
-                if re.search(r'live_\d+_[a-zA-Z_]{0,10}\d+_[a-zA-Z]{1,10}', stream_url)\
-                    and '.m3u8' in stream_url:
-                    this_engine = 'ffmpeg'          # pyrequests强制原画可用率不高，改回ffmpeg
-                elif '.m3u8' in stream_url:
-                    this_engine = 'ffmpeg'
-                else:
-                    this_engine = 'streamgears'
-            # 其他原生支持的平台hls流使用ffmpeg，flv流使用streamgears
-            elif self.plat in ['huya', 'douyu', 'douyin', 'cc']:
-                if '.m3u8' in stream_url:
-                    this_engine = 'ffmpeg'
-                else:
-                    this_engine = 'streamgears'
-            # streamlink支持的平台使用streamlink
-            else:
-                this_engine = 'streamlink'
+            this_engine = 'ffmpeg' if '.m3u8' in stream_url else 'streamgears'
 
         if this_engine == 'ffmpeg':
-            from .ffmpeg import FFmpegDownloader
             downloader_class = FFmpegDownloader
         elif this_engine == 'streamgears':
-            from .streamgears import StreamgearsDownloader
             downloader_class = StreamgearsDownloader
-        elif this_engine == 'streamlink':
-            from .streamlink import StreamlinkDownloader
-            downloader_class = StreamlinkDownloader
-        elif this_engine == 'pyrequests':
-            from .pyrequests import PyRequestsDownloader
-            downloader_class = PyRequestsDownloader
         else:
-            raise NotImplementedError(f'No Downloader Named {this_engine}.')
+            raise NotImplementedError(f'不支持的下载引擎: {this_engine}')
 
         # output_format 跟着实际引擎走：streamgears 只会产 flv；ffmpeg 录 hls/fmp4 用 mp4
         # （H.264/HEVC 都能装进分片 mp4，且与 flv 一样抗崩）。用户在配置里显式写了就尊重其设置。

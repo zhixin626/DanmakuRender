@@ -5,10 +5,8 @@ import re
 import requests
 
 from DMR.utils import random_user_agent
-try:
-    from .BaseAPI import BaseAPI
-except ImportError:
-    from BaseAPI import BaseAPI
+from DMR.utils.logintools import bili_login
+from .BaseAPI import BaseAPI
 
 logger = logging.getLogger(__name__)
 
@@ -142,9 +140,8 @@ class bilibili(BaseAPI):
                 if not os.path.exists(bili_watch_cookies) and os.path.exists('.login_info/bilibili.json'):
                     bili_watch_cookies = '.login_info/bilibili.json'
                 elif not os.path.exists(bili_watch_cookies):
-                    from DMR.Uploader.biliuprs import biliuprs
                     logger.info(f'即将登录用于B站获取直播流的账号，如果不想登录请设置bili_watch_cookies为空.')
-                    biliuprs(cookies=bili_watch_cookies)
+                    bili_login(cookies=bili_watch_cookies)
                 with open(bili_watch_cookies, 'r') as f:
                     cookies = json.load(f)
                 watch_cookies = {c['name']: c['value'] for c in cookies['cookie_info']['cookies']}

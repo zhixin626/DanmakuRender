@@ -9,6 +9,7 @@ import json
 import yaml
 import subprocess
 import gzip
+import webbrowser
 
 
 def _abspath(p):
@@ -73,9 +74,11 @@ from DMR.utils import *
 from DMR.utils.console_buffer import (
     MEMORY_LINES as CONSOLE_MEMORY_LINES,
     get_console_history,
+    get_error_count,
     subscribe as console_subscribe,
     unsubscribe as console_unsubscribe,
 )
+from DMR.utils.bili_season import list_seasons, sync_section_episode_titles
 from DMR.utils.session_record import encode_dt, humanize_dt
 from DMR.Login import CookieManager
 from DMR.EmojiPack import bilibili as emoji_bilibili, douyin as emoji_douyin, douyu as emoji_douyu, common as emoji_common
@@ -1028,7 +1031,6 @@ class WebApi:
         @app.route('/api/seasons', methods=['GET', 'POST'])
         def api_seasons():
             """列出某账号的全部合集。account 可走 query / 表单 / JSON。"""
-            from DMR.utils.bili_season import list_seasons
             account = _param('account')
             if not account:
                 return Response('缺少参数 account', mimetype='text/plain', status=400)
@@ -1045,7 +1047,6 @@ class WebApi:
         @app.route('/api/synctitle', methods=['GET', 'POST'])
         def api_synctitle():
             """把合集内各分P标题同步成与稿件一致。account/season_id 可走 query / 表单 / JSON。"""
-            from DMR.utils.bili_season import sync_section_episode_titles
             account = _param('account')
             season_id = _param('season_id')
             if not account or not season_id.isdigit():
@@ -1294,7 +1295,6 @@ class WebApi:
         except Exception:
             pass
         try:
-            from DMR.utils.console_buffer import get_error_count
             n['logs_err'] = get_error_count()
         except Exception:
             pass
@@ -1313,7 +1313,6 @@ class WebApi:
         self.logger.info(f'DanmakuRender 5 started at {url}')
         # 延迟用默认浏览器打开 WebService（等服务起好）；重启的子进程带 DMR_NO_BROWSER 标记，跳过以免重复开标签
         if os.environ.get('DMR_NO_BROWSER') != '1':
-            import webbrowser
             threading.Timer(1.5, lambda: webbrowser.open(url)).start()
 
     def stop(self):

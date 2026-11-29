@@ -1,8 +1,13 @@
 import json
+import os
+import subprocess
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+from DMR.utils.logintools import bili_islogin
+from DMR.utils.toolsmgr import ToolsList
 
 # .login_info 里文件名前缀 <-> 平台的对应关系，登录脚本和网页端共用这一份
 PLATFORM_PREFIXES = {
@@ -156,7 +161,6 @@ class CookieManager:
 
         if platform == 'douyu' and path.exists():
             # 有 LTP0 就直接换票，不用开浏览器，而且能真正延长有效期
-            from DMR.Login import douyu_auth
             result = douyu_auth.renew(path, account)
             if result is not None:
                 return result
@@ -165,7 +169,6 @@ class CookieManager:
             return False, 'A站/抖音没有续期接口，cookie 到期后请点“重新登录”'
 
         if platform != 'bilibili':
-            from DMR.Login import browser_login
             if platform not in browser_login.SPECS:
                 return False, f'无法识别 {filename} 属于哪个平台'
             return browser_login.renew(platform, account)
@@ -173,7 +176,6 @@ class CookieManager:
         if not path.exists():
             return False, f'找不到 cookie 文件: {path}'
 
-        from DMR.utils.logintools import bili_islogin
         ok = bili_islogin(str(path))
         return ok, ('续期成功' if ok else '续期失败，cookie 可能已彻底失效，需要重新登录')
 
@@ -181,10 +183,6 @@ class CookieManager:
     def _bili_login(account: str) -> Tuple[bool, str]:
         """B站沿用 biliup-rs 登录（登录信息里带刷新令牌，之后才能一键更新）：
         在电脑上弹出一个命令行窗口让用户扫码。"""
-        import os
-        import subprocess
-        from DMR.utils.logintools import bili_islogin
-        from DMR.utils.toolsmgr import ToolsList
         path = LOGIN_INFO_DIR / f"{PLATFORM_PREFIXES['bilibili']}{account}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         command = [ToolsList.get('biliup'), '-u', str(path), 'login']
@@ -203,7 +201,6 @@ class CookieManager:
     @staticmethod
     def start_login(platform: str, account: str) -> Tuple[bool, str]:
         """在后台线程打开登录窗口让用户扫码；进度用 login_status 查询。"""
-        from DMR.Login import browser_login
         if platform != 'bilibili' and platform not in browser_login.SPECS:
             return False, f'不支持网页端登录的平台: {platform}'
         account = (account or '').strip()
@@ -231,3 +228,6 @@ class CookieManager:
     @staticmethod
     def login_status(filename: str) -> Dict[str, str]:
         return _LOGIN_JOBS.get(filename, {'state': 'none', 'message': ''})
+
+
+from . import douyu_auth, browser_login

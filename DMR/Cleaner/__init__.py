@@ -9,7 +9,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from os.path import exists, isdir, isfile, abspath, dirname
 from typing import Tuple
+from send2trash import send2trash
 from DMR.utils import *
+from DMR.utils import runcmd
+from DMR.utils.dataclass import FileInfo
+from .move import move
+from .copy import copy
+from .delete import delete
 
 # pending_cleanup.json 存放目录：项目根下的 data/（运行时状态，与代码分开放）
 _PENDING_CLEANUP_DIR = os.path.join(
@@ -228,19 +234,14 @@ class Cleaner():
 
                 for f in files:
                     if method == 'move':
-                        from .move import move
                         move.move(f, dst)
                     elif method == 'copy':
-                        from .copy import copy
                         copy.copy(f, dst)
                     elif method == 'delete':
-                        from .delete import delete
                         delete.delete(f)
                     elif method == 'send2trash':
-                        from send2trash import send2trash
                         send2trash(f)
                     elif method == 'custom':
-                        from ..utils import runcmd
                         cmds = [replace_keywords(str(x), file) for x in clean_args.get('command')]
                         wait = clean_args.get('wait', True)
                         p = runcmd.runcmd(cmds, wait=wait, **clean_args.get('subprocess_kwargs', {}))
@@ -288,7 +289,6 @@ class Cleaner():
                 )
 
                 # 过滤不存在的文件，若全部不存在则直接删除记录
-                from DMR.utils.dataclass import FileInfo
                 existing_files = [p for p in files if exists(p)]
                 if not existing_files:
                     self.logger.debug(f'清理任务 {task_id} 所有文件均不存在，直接移除记录。')

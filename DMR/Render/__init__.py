@@ -75,6 +75,8 @@ def get_engine(name: str) -> RenderEngine:
         raise ValueError(f'未知渲染引擎：{name}；可用：{", ".join(ENGINES)}') from None
 
 
+from . import dmrender, emoji_dmrender, gpu_render, transcode
+from .layout_compiler import LayoutCompiler
 from .layout_track import LayoutTrackManager
 
 
@@ -299,8 +301,6 @@ class Render():
     def _compile_layout(self, task, mode):
         """Use the same historical checkpoint when changing fallback backend."""
         if task["config"].get("_independent_retry"):
-            from .layout_compiler import LayoutCompiler
-
             return LayoutCompiler(
                 task["args"], engine=mode, engine_config=task["args"]
             ).compile(

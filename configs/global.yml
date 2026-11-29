@@ -79,12 +79,6 @@ download_args:
         ]
         ffmpeg_output_args: ~
         disable_lowspeed_interrupt: false
-        bili_force_origin: true
-        streamlink_extra_args: [
-          '--twitch-disable-ads',
-          '--twitch-disable-reruns'
-        ]
-        streamlink_quality: ~
     danmaku_args:
       enable: true
       record_types: [danmaku, gift, superchat, member]
@@ -257,7 +251,6 @@ upload_args:
     engine: biliwebapi
     account: ~
     retry: 3
-    realtime: false
     line: ~
     limit: 3
     copyright: 1
@@ -300,7 +293,6 @@ upload_args:
     engine: acfun
     account: ~
     retry: 3
-    realtime: false
     channel_id: 218
     creation_type: 3
     copyright: 1

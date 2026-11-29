@@ -11,16 +11,14 @@ import re
 import threading
 import time
 import requests
+import jsengine
 
 from typing import Any, Union
 from urllib.parse import parse_qs, quote, urlencode
 
 from DMR.utils import random_user_agent, match1
 
-try:
-    from .BaseAPI import BaseAPI
-except ImportError:
-    from BaseAPI import BaseAPI
+from .BaseAPI import BaseAPI
 
 DOUYU_DEFAULT_DID = "10000000000000000000000000001501"
 DOUYU_WEB_DOMAIN = "www.douyu.com"
@@ -188,7 +186,6 @@ class douyu(BaseAPI):
         if not self.__js_runable:
             raise RuntimeError("jsengine not found")
         try:
-            import jsengine
             ctx = jsengine.jsengine()
             js_enc = (
                 self.sess.get(f'https://www.douyu.com/swf_api/homeH5Enc?rids={rid}',

@@ -25,7 +25,7 @@ def bili_login(cookies:str, account:str=None, **kwargs):
         account = os.path.basename(cookies).split('.')[0]
         cookies = cookies
     
-    os.makedirs(os.path.dirname(cookies), exist_ok=True)
+    os.makedirs(os.path.dirname(cookies) or '.', exist_ok=True)
     login_args = [ToolsList.get('biliup'), '-u', cookies, 'login']
     while not bili_islogin(cookies):
         print(f'正在登录名称为 {account} 的B站账户:')

@@ -51,7 +51,7 @@ def c(s, name):
     return f"{C[name]}{s}{C['reset']}"
 
 PLATFORMS = {"bilibili.com": "bilibili", "douyin.com": "douyin",
-             "douyu.com": "douyu", "huya.com": "huya"}
+             "douyu.com": "douyu"}
 
 # 显示类型 -> 包含的 dtype；other 兜底所有未列出的(系统/未识别消息)
 CATEGORIES = {
@@ -203,7 +203,7 @@ def main():
 
     platform = detect_platform(args.url)
     if not platform:
-        print(c(f"[!] 无法识别平台(支持 bilibili/douyin/douyu/huya): {args.url}", 'red'))
+        print(c(f"[!] 无法识别平台(支持 bilibili/douyin/douyu): {args.url}", 'red'))
         sys.exit(1)
 
     kwargs = {}

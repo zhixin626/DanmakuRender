@@ -5,6 +5,7 @@ import threading
 
 from DMR.utils import *
 from DMR.utils.console import pad_disp
+from .stream_downloader import StreamDownloadTask
 class Downloader(): # 被上层 class engine()初始化，在 add_plugin()里调用start()
     def __init__(self,
                  pipe:Tuple[queue.Queue, queue.Queue],
@@ -85,22 +86,14 @@ class Downloader(): # 被上层 class engine()初始化，在 add_plugin()里调
 
     def newtask(self, message:PipeMessage):  #这里被onReady信息--> 上面的　 _pipeRecvMonitor调用
         taskname = message.data['taskname']
-        dltype = message.data['dltype']
+        dltype = message.data.get('dltype') or 'live'
         config = message.data['config'] # 这里的config只是 'download_args'
         if taskname in self.download_tasks:
             raise ValueError(f'下载任务 {taskname} 已存在。')
-        
-        if dltype == 'live':
-            from .stream_downloader import StreamDownloadTask
-            downloader_task = StreamDownloadTask
-        elif dltype == 'videos':
-            from .video_downloader import VideoDownloadTask
-            downloader_task = VideoDownloadTask
-        elif dltype == 'virtual':
-            from .virtual_downloader import VirtualDownloaderTask
-            downloader_task = VirtualDownloaderTask
+        if dltype != 'live':
+            raise ValueError(f'不支持的下载类型: {dltype}')
 
-        self.download_tasks[taskname] = downloader_task(taskname=taskname, send_queue=self.send_queue, **config)
+        self.download_tasks[taskname] = StreamDownloadTask(taskname=taskname, send_queue=self.send_queue, **config)
         self.download_tasks[taskname].start()
         # zhixin
         # name_block = pad_disp(taskname, 13,fill="-")

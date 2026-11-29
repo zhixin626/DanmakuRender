@@ -25,6 +25,8 @@ from DMR.utils.prompts import (
 from DMR.LiveAPI import LiveAPI
 from DMR.utils.dataclass import VideoInfo, StreamerInfo
 from DMR.Task.liveevents import LiveEvents
+from DMR.Uploader.biliwebapi import BiliWebApi
+from DMR.Uploader.acfun import acfun
 from DMR.Uploader.bvid_history import read_period_bvid, write_period_bvid
 
 import colorlog
@@ -52,7 +54,7 @@ _MANUAL_GROUP_ID = "upload_only"
 
 VIDEO_TYPES = {"dm_video": "弹幕版", "src_video": "原画/转码"}
 
-# 同时上传的分P数量（只有 biliwebapi 引擎支持并行，biliuprs / acfun 仍逐个上传）
+# 同时上传的分P数量（只有 biliwebapi 引擎支持并行，acfun 仍逐个上传）
 UPLOAD_ONLY_PARALLEL_PARTS = 2
 
 
@@ -157,16 +159,11 @@ def upload_process(video_infos: list, account_config: dict, live_events: LiveEve
             cfg["base_bvid"] = ""
             logger.info(f"[账号{account}] 追加模式({period})：暂无稿件，将创建新稿件")
 
-    engine_type = cfg.get("engine", "biliuprs")
+    engine_type = cfg.get("engine", "biliwebapi")
     base_bvid = cfg.get("base_bvid", "")
-    if engine_type == "biliuprs":
-        from DMR.Uploader.biliuprs import biliuprs
-        uploader = biliuprs(account=account, base_bvid=base_bvid)
-    elif engine_type == "biliwebapi":
-        from DMR.Uploader.biliwebapi import BiliWebApi
+    if engine_type == "biliwebapi":
         uploader = BiliWebApi(account=account, cookies=f".login_info/{account}.json", base_bvid=base_bvid)
     elif engine_type == "acfun":
-        from DMR.Uploader.acfun import acfun
         uploader = acfun(account=account, show_progress=True)
     else:
         raise ValueError(f"未知上传引擎: {engine_type}")
@@ -177,7 +174,7 @@ def upload_process(video_infos: list, account_config: dict, live_events: LiveEve
     if status:
         logger.info(f"账号 {account} 上传成功: {result}")
 
-        if engine_type in ("biliuprs", "biliwebapi"):
+        if engine_type == "biliwebapi":
             bvid = result
             # --- 写 bvid 历史（对齐 LiveEvents.onUploadEnd） ---
             _period = cfg.get("auto_append_period")
@@ -245,7 +242,7 @@ def ask_accounts(upload_configs):
     print("上传账号：")
     for index, cfg in enumerate(upload_configs, 1):
         print(
-            f"  [{index}] {cfg.get('account')}（{cfg.get('engine', 'biliuprs')}）"
+            f"  [{index}] {cfg.get('account')}（{cfg.get('engine', 'biliwebapi')}）"
             f"  标题：{str(cfg.get('title', ''))[:30]}"
         )
     picked = ask_numbers(
@@ -277,7 +274,7 @@ def main():
     lines = [f"任务：{taskname}（{VIDEO_TYPES[vtype]}）"]
     lines += [f"P{index} {video}" for index, video in enumerate(videos, 1)]
     lines += [
-        f"账号：{cfg.get('account')}（{cfg.get('engine', 'biliuprs')}）"
+        f"账号：{cfg.get('account')}（{cfg.get('engine', 'biliwebapi')}）"
         for cfg in selected
     ]
     if not confirm(lines):

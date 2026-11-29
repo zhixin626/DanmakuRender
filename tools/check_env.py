@@ -33,9 +33,7 @@ def check_pypi():
         import google.protobuf 
         import websocket
         import brotli
-        import yutto
         import easydict
-        import streamlink
         import m3u8
         import gmssl
         import rsa

@@ -9,6 +9,8 @@ from datetime import datetime
 from typing import Tuple
 
 from DMR.utils import VideoInfo, PipeMessage, DateTimeEncoder, DateTimeDecoder, uuid
+from .biliwebapi import BiliWebApi
+from .acfun import acfun
 
 
 class Uploader():
@@ -148,7 +150,7 @@ class Uploader():
                 'source': msg.source,
                 'request_id': msg.request_id,
                 'upload_group': config.get('upload_group'),
-                'engine': config.get('engine', 'biliuprs'),
+                'engine': config.get('engine', 'biliwebapi'),
                 'args': config.get('args', {}),
                 'files': config.get('files'),
                 'config': config, # task里的config是 upload_msg 里的 data
@@ -225,16 +227,10 @@ class Uploader():
                     self._uploader_pool[upload_group]['ctime'] = time.time()
                 else:
                     engine:str = task['engine']
-                    if engine == 'biliuprs':
-                        from .biliuprs import biliuprs as TargetUploader
-                    elif engine == 'subprocess':
-                        from .subprocess_uploader import SubprocessUploader as TargetUploader
-                    elif engine == 'youtubev3':
-                        from .youtubev3 import youtubev3 as TargetUploader
-                    elif engine == 'biliwebapi':
-                        from .biliwebapi import BiliWebApi as TargetUploader
+                    if engine == 'biliwebapi':
+                        TargetUploader = BiliWebApi
                     elif engine == 'acfun':
-                        from .acfun import acfun as TargetUploader
+                        TargetUploader = acfun
                     else:
                         raise ValueError(f'Unknown engine: {engine}')
                     

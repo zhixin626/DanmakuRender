@@ -22,13 +22,14 @@ from urllib import parse
 # import aiohttp
 from DMR.utils import VideoInfo, replace_keywords
 from DMR.utils.cover import prepare_cover
+from DMR.utils.logintools import bili_login
 from concurrent.futures.thread import ThreadPoolExecutor
 import concurrent
 import requests.utils
 import rsa
+from PIL import Image
 from requests.adapters import HTTPAdapter, Retry
 
-from .biliuprs import biliuprs
 from .bvid_history import read_period_bvid, write_period_bvid
 
 
@@ -107,8 +108,8 @@ class BiliWebApi:
 
 
     def login_by_biliuprs(self):
-        biliup_rs = biliuprs(cookies=self.cookies, account=self.account)
-        with open(biliup_rs.cookies, 'r', encoding='utf-8') as f:
+        cookie_path = bili_login(cookies=self.cookies, account=self.account)
+        with open(cookie_path, 'r', encoding='utf-8') as f:
             cookies = json.load(f)
         return cookies
 
@@ -659,9 +660,6 @@ class BiliWebApi:
         :param img: img path or stream
         :return: img URL
         """
-        from PIL import Image
-        from io import BytesIO
-
         with Image.open(img) as im:
             # 宽和高,需要16：10
             xsize, ysize = im.size

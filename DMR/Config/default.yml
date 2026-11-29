@@ -76,11 +76,9 @@ download_args:
     stream_args:
       # 是否录制直播流
       enable: True
-      # 录制程序引擎，可选ffmpeg, streamgears, pyrequests 或者 streamlink
+      # 录制程序引擎，可选 ffmpeg, streamgears 或 auto
       # 在使用streamgears作为录制引擎时不支持录制B站hls流
       # 建议PC推流的直播使用ffmpeg录制，手机推流的直播使用streamgears录制
-      # 录制twitch等特殊平台建议使用streamlink
-      # streamlink可用平台请参考 https://streamlink.github.io/plugins.html
       # 默认为auto，由程序自动选择
       engine: auto
       # 录制视频容器格式，留空则由程序按实际引擎自动决定（streamgears→flv，ffmpeg录hls/fmp4→mp4）
@@ -91,7 +89,6 @@ download_args:
       # 直播流选项（使用streamlink录制时不生效）
       stream_option:
         # 直播流CDN
-        # 对于虎牙直播，此项可选al, tx, hw等cdn服务器的缩写
         # 对于B站，可选特定的CDN域名前缀，例如：c1--cn-gotcha208
         # 或者正则匹配特定CDN，例如：.*cn-gotcha.*
         # 默认为空，使用B站接口返回的第一条地址（主线）
@@ -158,18 +155,6 @@ download_args:
         ffmpeg_output_args: ~
         # 禁用下载速度慢时自动重启(仅ffmpeg下载引擎生效)
         disable_lowspeed_interrupt: false
-        # pyrequests 录制 B 站时强制使用原始流地址
-        bili_force_origin: true
-        # streamlink 额外输入参数
-        # 可用参数列表请参考 https://streamlink.github.io/cli.html
-        # 一个典型的使用方法是添加一个--twitch-api-header参数，用于取消twitch直播流的广告
-        # 特别提醒，使用此方法传入参数会在日志文件中明文显示，如果需要共享日志文件请确保删除了敏感信息！
-        streamlink_extra_args: [
-          "--twitch-disable-ads",     # 去广告，去掉、跳过嵌入的广告流
-          "--twitch-disable-reruns",  # 如果该频道正在重放回放，不打开流
-        ]
-        # streamlink 画质名称，留空使用 best
-        streamlink_quality: ~
 
     # ============ 弹幕参数 ============
     danmaku_args:
@@ -195,86 +180,6 @@ download_args:
         enable: False
         types: [gift, superchat, member]
         rank_top_n: 3
-
-  # 视频下载
-  videos:
-    # 需要下载的视频链接
-    # 可以是UP主主页，播放列表，合集等
-    url: 
-    # 录制输出文件夹
-    output_dir: ./视频下载
-    # 录制文件名称格式
-    # 默认为 视频标题.视频格式，例如：【2024LPL春季赛】2月7日 IG vs RNG.mp4
-    # 如果下载B站用户主页视频（https://space.bilibili.com/<mid> 格式的链接），则可以使用关键字替换，例如 {STREAMER.NAME}-{TITLE}
-    # 如果下载其他的B站视频，例如合集，播放列表等，则应该设置yutto的输出格式，例如 {title}/{name}
-    # 具体请参考 https://github.com/yutto-dev/yutto?tab=readme-ov-file#已支持的下载类型
-    # 如果使用yt-dlp下载其他平台的视频，应该使用yt-dlp的输出格式，例如 '%(title)s.%(ext)s'
-    # 具体请参考 https://github.com/yt-dlp/yt-dlp?tab=readme-ov-file#output-template
-    output_name: ~
-    # 下载引擎
-    # B站视频默认使用yutto，其他平台默认使用yt-dlp
-    engine: ~
-    # 视频质量，默认可用的最高画质
-    # 此参数将被直接传入下载引擎，具体可用值请参考相关文档
-    quality: ~
-    # 登录账号名称，程序依靠这个来识别不同的账号
-    # 下载B站时，不登录只能下载480P视频，登录但是不是大会员只能下1080P30的视频
-    # 其他平台暂不生效
-    account: bilibili
-    # 登录cookies路径
-    # 如果设置为空将会保存到./login_info/{ACCOUNT}.json
-    cookies: ~
-    # 下载视频的起始时间，设置格式为'YYYY-MM-DD HH:MM:SS'，例如'2024-01-01 00:00:00'
-    # 如果设置为空将从当前时间开始下载之后的新视频
-    # YouTube视频只能精确到天，例如设置为'2024-01-01 12:00:00'仍然会从0点开始下载
-    start_time: ~
-    # 下载视频的结束时间
-    # 一般情况下应该设置为空
-    end_time: ~
-    # 是否下载弹幕
-    # 仅对B站视频有效
-    danmaku: False
-    # 是否下载字幕
-    # 仅对B站视频有效，如果yt-dlp需要字幕请在extra_args中添加相应参数
-    subtitle: False
-    # 检测更新时长（秒），默认600
-    # 每隔这么长时间检测一次是否有新视频
-    check_interval: 600
-    # 下载超时时间（秒）
-    # 如果一次下载超过此时间没有结束，将会被强制终止
-    subprocess_timeout: 86400
-    # 附加参数列表
-    # 此参数将直接传入下载引擎，可以用来设置一些特殊的下载参数
-    extra_args: []
-
-  # 监视本地目录，把外部程序写入的视频当作录制分段送入后续流程
-  virtual:
-    # 外部视频所在目录
-    input_dir: ~
-    # DMR 接管后的视频输出目录
-    output_dir: ~
-    # 匹配视频文件名的模式
-    video_pattern: ~
-    # 从文件名提取主播、标题和时间的信息
-    info_pattern:
-      name: ~
-      title: ~
-      time_str: ~
-      time_format: ~
-      danmaku: true
-    # 文件出现后等待写入稳定的时间（秒）
-    segment_wait_time: 3
-    # 没有新分段多久后判定一场输入结束（秒）
-    stop_wait_time: 10
-    # 只接收此时间之后的文件；留空表示程序启动时间
-    start_time: ~
-    advanced_video_args:
-      # 小于该体积（MB）的文件不进入后续流程
-      min_video_size: 1
-      # 小于该时长（秒）的文件不进入后续流程
-      min_video_duration: ~
-    # 附加到 VideoInfo 的自定义信息
-    extra_info: ~
 
 # 渲染器核心参数
 render_kernel_args:
@@ -500,26 +405,15 @@ uploader_kernel_args:
 upload_args:
   # 上传到B站
   bilibili:
-    # 上传引擎：biliuprs（命令行）或 biliwebapi（网页接口，支持合集和仅记录元数据）
-    engine: biliuprs
+    # 上传引擎：biliwebapi（网页接口，支持合集和仅记录元数据）
+    engine: biliwebapi
     # 上传账号名称，程序依靠这个来识别不同的账号，如果打算传不同账号就要设置不同的名称
     account: bilibili
     # 上传cookies路径，如果设置为空将会保存到./login_info/{ACCOUNT}.json
     cookies: ~
-    # 任务级上传锁，此功能保证同一个任务中的上传是串行的从而保证视频顺序，默认True
-    # 如果设置为False，那么除第一个视频外其他所有上传任务将会完全并行
-    # 对非实时上传的任务无效
-    task_upload_lock: True
     # 重试次数，如果上传遇到错误将会重试，设置为0表示不重试
-    # 注意：重试会整个视频重传，并且阻塞后面视频的上传，不应该设置太大
     retry: 3
-    # 上传超时时间（秒），如果上传时间超过这个时间将会被强制终止（用于防止biliup卡死），0表示不限制
-    timeout: 0
-    # 实时上传（边录边传），每录制一个分段上传一次，同一场直播的不同分P仍然会在一个视频下，默认开启
-    # 注意：实时上传可能无法上传很短的视频，尤其是在网速较快的情况下（B站对修改稿件的间隔有限制）
-    realtime: True
-    # 以下参数来自biliuprs，详细内容可以参考 https://biliup.github.io/biliup-rs/index.html
-    # 上传线路，设置为空则由biliuprs自动选择
+    # 上传线路，设置为空则自动选择
     line: ~
     # 上传线程数
     limit: 3
@@ -596,72 +490,12 @@ upload_args:
     # biliwebapi 其他尚未正式建模的透传字段
     extra_kwargs: {}
   
-  # 上传到YouTube
-  # 此功能使用较复杂，细节请参考文档
-  youtube:
-    # 上传引擎，目前只支持youtubev3 (Google API v3 for Youtube)
-    engine: youtubev3
-    # 应用程序密钥路径
-    client_secrets: .login_info/client.json
-    # Google账号名称
-    # 也可以直接指向已授权的Oauth2文件路径
-    account: .login_info/google-oauth2.json
-    # Google账号验证选项
-    # 例如：在服务器上无GUI验证时，应设置为['--noauth_local_webserver']
-    credential_args: ~
-    # 重试次数，如果上传遇到错误将会重试，设置为0表示不重试
-    # 特别提示：此重试会完全重传视频并消耗API配额（除非由于配额不够失败），需要断点续传请设置下面的参数
-    retry: 0
-    # 断点续传次数，此次数为单次上传中断点续传的次数，设置为0表示无限续传，直到上传完成或者API返回错误
-    # 强烈建议设置无限续传，否则完全重传需要消耗API配额，并且未上传成功的视频需要自己到YouTube页面删除
-    retry_resume: 0
-    # 上传超时时间（秒），如果上传时间超过这个时间将会被强制终止（用于防止卡死），0表示不限制
-    timeout: 0
-    # 实时上传（边录边传），每录制一个分段上传一次，youtube默认关闭
-    realtime: False
-    # 是否合并视频
-    # 如果设置为True，那么会把所有分段视频合并成一个视频再上传，默认True
-    # 使用实时上传时此功能不生效
-    # 强烈建议关闭实时上传，并启动合并视频再上传，因为YouTube API默认每天只能上传6个视频
-    # 使用此功能请确保延迟下播时间设置较短，否则不同分辨率的视频合并会导致上传失败
-    concat_video: True
-    # 以下参数来自Google API，部分选项请参考 https://developers.google.com/youtube/v3/docs/videos/insert
-    # 标题，可以使用关键字替换
-    # 默认的例子：[飞天狙想要努力变胖/直播回放] 晚上七点半比赛 2023年2月24日 （带弹幕版）
-    title: '[{STREAMER.NAME}/直播回放] {TITLE} {CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
-    # 简介，可以使用关键字替换
-    desc: |
-      {STREAMER.NAME} 的直播回放
-      标题：{TITLE} 
-      时间：{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日
-      直播地址：{STREAMER.URL} 
-
-      ————————————
-      由DanmakuRender录制：
-      https://github.com/SmallPeaches/DanmakuRender
-    # 视频标签，多个标签逗号分割，例如：'直播回放,ABC'
-    # Youtube的视频标签可以为空
-    tag: ~
-    # 视频分区编号，默认20（游戏）
-    # 请参考 https://developers.google.com/youtube/v3/docs/videoCategories/list?hl=zh-cn
-    # 或者 https://gist.github.com/dgp/1b24bf2961521bd75d6c
-    category: 20
-    # 延迟发布（秒）（此功能暂不可用）
-    # 延迟时间从上传启动时开始计算，使用延迟上传时privacy固定为private
-    dtime: 0
-    # 隐私设置，可选：public（公开）, unlisted（未列出）, private（私有），默认public
-    privacy: public
-    # 完全自定义上传请求（https://developers.google.com/youtube/v3/docs/videos/insert?hl=zh-cn#request-body）
-    # 应设置为json格式字符串，可使用关键字替换
-    raw_upload_body: ~
-
   # 上传到 AcFun
   acfun:
     engine: acfun
     account: acfun
     login_info: ~
     retry: 0
-    realtime: False
     channel_id: 218
     creation_type: 3
     copyright: 1  # 1: 自制原创, 0: 转载
@@ -687,21 +521,6 @@ upload_args:
       标题：{TITLE}
       时间：{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日
       直播地址：{STREAMER.URL}
-
-  # 完全自定义上传
-  # 调用的上传程序应该在上传成功后返回0，失败返回非0，并将错误信息输出到stderr
-  # 具体说明请参考GitHub文档
-  custom:
-    # 上传引擎，目前只支持子进程调用
-    engine: subprocess
-    # 重试次数，如果上传遇到错误将会重试，设置为0表示不重试
-    # 注意：重试会整个视频重传，并且阻塞后面视频的上传，不应该设置太大
-    retry: 3
-    # 上传超时时间（秒），如果上传时间超过这个时间将会被强制终止（用于防止卡死），0表示不限制
-    timeout: 0
-    # 上传命令行参数，可以使用关键字替换
-    # 为保证安全调用，请使用参数列表的形式，例如：['python', 'upload.py', '{PATH}']
-    command: ~
 
 # 清理器核心参数
 cleaner_kernel_args:

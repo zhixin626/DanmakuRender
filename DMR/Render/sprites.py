@@ -1105,16 +1105,12 @@ def detect_platform(source_path):
             return "douyin"
         if '"platform":"douyu"' in head or '"platform": "douyu"' in head:
             return "douyu"
-        if '"platform":"huya"' in head or '"platform": "huya"' in head:
-            return "huya"
         if "bilibili.com" in head:
             return "bilibili"
         if "douyin.com" in head:
             return "douyin"
         if "douyu.com" in head:
             return "douyu"
-        if "huya.com" in head:
-            return "huya"
     except (OSError, ValueError, TypeError, StopIteration) as error:
         log.debug("读取平台信息失败 (%s): %s", source_path, error)
     return ""

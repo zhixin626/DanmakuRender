@@ -86,7 +86,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             target="downloader",
             event="newtask",
             data={
-                "dltype": self.config["download_args"]["dltype"],
+                "dltype": self.config["download_args"].get("dltype", "live"),
                 "taskname": self.name,
                 "config": self.config["download_args"],
             },
@@ -229,44 +229,11 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         # 其中 session['stime'] 也是 biliwebapi 周期追加的 period key 依据。
         session = {k: (self.session_data.get(group_id) or {}).get(k, '') for k in SESSION_FIELDS}
 
-        ret_msgs += self._check_for_realtime_upload(group_id, upload_args, session)
         ret_msgs += self._check_for_final_upload(group_id, upload_args, session)
         return ret_msgs
 
-    def _check_for_realtime_upload(self, group_id, upload_args, session):
-        """实时上传：录制中，分段一就绪就上传（仅 arg.realtime=True 的上传目标）。"""
-        ret_msgs = []
-        for idx, video_state in enumerate(self.state_dict[group_id]):
-            for vtype, info in video_state.items():
-                if info['status'] not in ('ready', 'merged'):   # 渲染产物 + 合并产物都可实时上传
-                    continue
-                for upload_file_types, upload_arg in upload_args.items():
-                    if vtype not in upload_file_types.split('+'):
-                        continue
-                    for upid, arg in enumerate(upload_arg):
-                        if not arg.get('realtime'):
-                            continue
-                        upload_group_id = info['file'].upload_group_id if hasattr(info['file'], 'upload_group_id') else group_id
-                        upload_msg = PipeMessage(
-                            source=self.name, target='uploader', event='newtask', request_id=uuid(),
-                            data={
-                                'taskname': self.name,
-                                'files': [info['file']],
-                                'engine': arg['engine'],
-                                'stateless': False,
-                                'upload_group': upload_group_id+'_'+upload_file_types+'_'+str(upid),
-                                'session': session,
-                                'output_dir': str(self.src_path),
-                                'args': arg,
-                            })
-                        self.state_dict[group_id][idx][vtype]['status'] = 'uploading'
-                        self.state_dict[group_id][idx][vtype]['wait'].append(upload_msg.request_id)
-                        self._dispatched[upload_msg.request_id] = upload_msg
-                        ret_msgs.append(upload_msg)
-        return ret_msgs
-
     def _check_for_final_upload(self, group_id, upload_args, session):
-        """结束上传：group 录制结束后，把就绪的分段批量上传（仅非 realtime 的上传目标）。"""
+        """结束上传：group 录制结束后，把就绪的分段批量上传。"""
         ret_msgs = []
         if group_id not in self.ended_dict:
             return ret_msgs
@@ -290,8 +257,6 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 if vtype not in upload_file_types.split('+'):
                     continue
                 for upid, arg in enumerate(upload_arg):
-                    if arg.get('realtime'):
-                        continue
                     upload_group_id = videos[0].upload_group_id if hasattr(videos[0], 'upload_group_id') else group_id
                     upload_msg = PipeMessage(
                         source=self.name, target='uploader', event='newtask', request_id=uuid(),

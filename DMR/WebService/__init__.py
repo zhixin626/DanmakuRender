@@ -3,6 +3,7 @@ import os
 import queue
 
 from DMR.utils import *
+from .webapi import WebApi
 
 
 class WebService:
@@ -22,7 +23,6 @@ class WebService:
 
     def start(self):
         if self.web_api:
-            from .webapi import WebApi
             self.web_api = WebApi((self.send_queue, self.recv_queue), engine=self.engine, **self.kwargs)
             self.web_api.start()
     

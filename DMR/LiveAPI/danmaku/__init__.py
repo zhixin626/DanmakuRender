@@ -4,8 +4,11 @@ import re, asyncio, aiohttp
 import time
 import ssl
 
-# from .youtube import Youtube
 from DMR.utils import *
+
+from .bilibili import Bilibili
+from .douyin import Douyin
+from .douyu import Douyu
 
 __all__ = ["DanmakuClient"]
 
@@ -14,42 +17,24 @@ class site_class:
     @staticmethod
     def get(platform):
         if platform == 'bilibili':
-            from .bilibili import Bilibili
             return Bilibili
         elif platform == 'douyu':
-            from .douyu import Douyu
             return Douyu
-        elif platform == 'huya':
-            from .huya import Huya
-            return Huya
-        elif platform == 'cc':
-            from .cc import CC
-            return CC
-        elif platform == 'twitch':
-            from .twitch import Twitch
-            return Twitch
-        elif platform == 'youtube':
-            from .youtube import Youtube
-            return Youtube
-
-# 使用自建API，DMC会实例化这个类然后调用start方法启动
-site_class_v2 = {
-}
+        return None
 
 # 使用DMC API，但是使用了实例方法而不是类方法
 class site_class_v3:
     @staticmethod
     def get(platform):
         if platform == 'douyin':
-            from .douyin import Douyin
             return Douyin
+        return None
 
 
 class DanmakuClient:
     def __init__(self, url, q: asyncio.Queue, **kwargs):
         self.__url = ""
         self.__site_api = None
-        self.__site_class = None
         self.__hs = None
         self.__ws = None
         self.__stop = False
@@ -63,13 +48,11 @@ class DanmakuClient:
         if site_class.get(self.plat):
             self.__hs = aiohttp.ClientSession()
             self.__site_api = site_class.get(self.plat)
-        elif site_class_v2.get(self.plat):
-            self.__site_class = site_class_v2.get(self.plat) # self.__site_class 比如是bilibili
         elif site_class_v3.get(self.plat):
             self.__hs = aiohttp.ClientSession() # http session 会话管理器 ；requests.Session → 同步版 session
             self.__site_api = site_class_v3.get(self.plat)(**self.__kwargs)
         else:
-            raise Exception(f'Error URL {url}')
+            raise ValueError(f'不支持的弹幕平台: {self.plat} ({url})')
 
     async def init_ws(self):
         ws_url, reg_datas = await self.__site_api.get_ws_info(self.__url, **self.__kwargs)
@@ -133,21 +116,15 @@ class DanmakuClient:
                 await self._dm_queue.put(m)
 
     async def start(self):
-        if self.__site_api != None:
-            await self.init_ws()
-            await asyncio.gather(
-                self.heartbeats(),
-                self.fetch_danmaku(),
-            )
-        else:
-            self.__site_class = self.__site_class(rid=self.rid, q=self._dm_queue)
-            await self.__site_class.start()
+        await self.init_ws()
+        await asyncio.gather(
+            self.heartbeats(),
+            self.fetch_danmaku(),
+        )
 
     # 这个stop函数只被外部调用(damaku.py)，只有fetch_danmaku，heartbeats运行出错了，
     # 抛出异常，被外部扑获，才会调用stop结束
     async def stop(self):
         self.__stop = True
-        if self.__site_api != None:
+        if self.__hs is not None:
             await self.__hs.close()
-        else:
-            await self.__site_class.stop()

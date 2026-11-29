@@ -31,7 +31,7 @@ _EVENT_CLASSES = (
 
 def _detect_platform(url: str) -> str:
     value = str(url or "").lower()
-    for platform_name in ("bilibili", "douyin", "douyu", "huya", "twitch", "youtube", "cc"):
+    for platform_name in ("bilibili", "douyin", "douyu"):
         if platform_name in value:
             return platform_name
     return ""

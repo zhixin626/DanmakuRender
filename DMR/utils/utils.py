@@ -153,8 +153,10 @@ def cookiestr2dict(cookie_str:str):
 def get_platform(url:str) -> str:
     if 'bilibili.com' in url:
         return 'bilibili'
-    elif 'youtube.com' in url:
-        return 'youtube'
+    elif 'douyin.com' in url:
+        return 'douyin'
+    elif 'douyu.com' in url:
+        return 'douyu'
 
 def retry_safe(func, max_retries=5, sleep_interval=1):
     if max_retries <= 0:
@@ -219,10 +221,6 @@ def isvideo(path: str) -> bool:
 def concat_rid(plat: str, rid: str) -> str:
     if plat in ['bilibili', 'douyin']:
         url = f'https://live.{plat}.com/{str(rid)}'
-    elif plat == 'cc':
-        url = f'https://cc.163.com/{str(rid)}'
-    elif plat == 'twitch':
-        url = f'https://www.twitch.tv/{str(rid)}'
     else:
         url = f'https://www.{plat}.com/{str(rid)}'
     return url
@@ -238,8 +236,6 @@ def split_url(url: str):
         except Exception:
             if 'rid=' in url:
                 rid = re.findall(r'rid=[0-9]*', url)[0][4:]
-    if platform == "163":
-        platform = "cc"
     return platform, rid
 
 def replace_keywords(string:str, kw_info:dict=None, replace_invalid:bool=False):
