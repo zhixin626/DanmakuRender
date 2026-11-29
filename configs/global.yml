@@ -92,7 +92,7 @@ download_args:
         dm_cookie_path: ~
       advanced_args:
         dm_auto_restart: 300
-        event_tail_window: 15
+        event_tail_window: 5
       statistics:
         enable: true
         types: [gift, superchat, member]

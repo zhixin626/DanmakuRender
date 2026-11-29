@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from collections import deque
 from typing import Iterable
 
@@ -160,6 +161,7 @@ class EventWriter:
         self._lock = threading.RLock()
         self._pending = deque()
         self._fp = None
+        self._dirty_notify = False
         self.path = None
         self.segment_start_time = None
 
@@ -200,6 +202,25 @@ class EventWriter:
             self._flush_before(watermark)
         return True
 
+    def flush_ready(self, now: float | None = None) -> int:
+        """按当前时间刷出已超过 tail_window 的待写事件，并在有新落盘内容时同步目录元数据。"""
+        current = time.time() if now is None else float(now)
+        with self._lock:
+            if self._fp is None:
+                return 0
+            before = len(self._pending)
+            self._flush_before(current - self.tail_window)
+            flushed = before - len(self._pending)
+            if self._dirty_notify and self.path:
+                self._dirty_notify = False
+                if os.name == "nt":
+                    try:
+                        with open(self.path, "rb"):
+                            pass
+                    except OSError:
+                        pass
+            return flushed
+
     def rotate(self, path: str | None, segment_start_time: float | None) -> str | None:
         """按下一段起点切分尾部事件，返回已经关闭的旧文件路径。"""
         with self._lock:
@@ -216,6 +237,7 @@ class EventWriter:
                 self._fp.flush()
                 self._fp.close()
             self._fp = None
+            self._dirty_notify = False
 
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
             self.path = path
@@ -245,6 +267,7 @@ class EventWriter:
                 self._fp.flush()
                 self._fp.close()
             self._fp = None
+            self._dirty_notify = False
             self.path = None
             self.segment_start_time = None
             self._pending.extend(carry)
@@ -262,6 +285,7 @@ class EventWriter:
                 self._fp.flush()
                 self._fp.close()
             self._fp = None
+            self._dirty_notify = False
             self.path = None
             self.segment_start_time = None
 
@@ -277,3 +301,4 @@ class EventWriter:
         self._fp.write(encoded)
         self._fp.write("\n")
         self._fp.flush()
+        self._dirty_notify = True

@@ -220,9 +220,18 @@ class DanmakuDownloader:
 
             task = asyncio.create_task(dmc_task())
             last_event_time = time.monotonic()
+            last_flush_time = last_event_time
             retry = 0
 
             while not self.stoped:
+                now_mono = time.monotonic()
+                if now_mono - last_flush_time >= 1.0:
+                    last_flush_time = now_mono
+                    try:
+                        self.writer.flush_ready()
+                    except Exception:
+                        self.logger.exception("定时刷盘弹幕事件失败")
+
                 try:
                     event = queue.get_nowait()
                     retry = 0
