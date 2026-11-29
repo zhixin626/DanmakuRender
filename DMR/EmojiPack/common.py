@@ -39,19 +39,10 @@ def existing_names(pack_dir):
     }
 
 
-def count_pack(pack_dir):
-    """本地表情包目录里的图片数量，供页面直接展示"""
-    return len(existing_names(pack_dir))
-
-
 def diff_pack(name_to_url: dict, pack_dir: str):
-    """返回远端缺失项、本地多余项，以及本地和远端的表情数量。"""
-    files = [
-        name for name in os.listdir(pack_dir)
-        if name.lower().endswith(IMAGE_EXTENSIONS)
-    ] if os.path.isdir(pack_dir) else []
-    existing = {os.path.splitext(name)[0].lower() for name in files}
-    seen = {}
+    """返回远端缺失项，以及本地和远端的表情数量（只增不减）。"""
+    existing = existing_names(pack_dir)
+    seen = set()
     missing = []
     for name, url in name_to_url.items():
         fname = safe_name(name)
@@ -60,34 +51,10 @@ def diff_pack(name_to_url: dict, pack_dir: str):
         key = fname.lower()
         if key in seen:          # 大小写重复，指向同图，跳过
             continue
-        seen[key] = fname
+        seen.add(key)
         if key not in existing:
             missing.append({'name': fname, 'url': url})
-    extra = [
-        {'name': os.path.splitext(filename)[0], 'filename': filename}
-        for filename in files
-        if os.path.splitext(filename)[0].lower() not in seen
-    ]
-    return missing, extra, len(existing), len(seen)
-
-
-def delete_extras(name_to_url: dict, pack_dir: str, items):
-    """删除仍不在最近远端清单中的指定图片文件。"""
-    _, extra, _, _ = diff_pack(name_to_url, pack_dir)
-    allowed = {item['filename'] for item in extra}
-    requested = {item.get('filename') for item in items if isinstance(item, dict)}
-    deleted, failed = [], []
-    root = os.path.abspath(pack_dir)
-    for filename in sorted(allowed & requested):
-        path = os.path.abspath(os.path.join(root, filename))
-        if os.path.dirname(path) != root:
-            continue
-        try:
-            os.remove(path)
-            deleted.append(filename)
-        except Exception as exc:
-            failed.append({'filename': filename, 'error': str(exc)})
-    return {'deleted': deleted, 'failed': failed}
+    return missing, len(existing), len(seen)
 
 
 def download_one(name, url, pack_dir, headers=None):

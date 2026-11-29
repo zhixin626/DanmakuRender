@@ -1,0 +1,1140 @@
+{% extends "base.html" %}
+{% from "_macros.html" import subtle_btn %}
+{% block content %}
+<style>
+  .emoji-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .platform-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .platform-tab {
+    background: #2c2c2c;
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+    padding: 7px 14px;
+    border-radius: 6px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .platform-tab.active {
+    background: var(--accent-color);
+    color: #000;
+    border-color: var(--accent-color);
+  }
+  .platform-tab .tab-count {
+    font-size: 0.8rem;
+    opacity: 0.8;
+    font-weight: normal;
+  }
+  .emoji-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 260px;
+    max-width: 420px;
+  }
+  .search-box {
+    position: relative;
+    flex: 1;
+  }
+  .search-box input {
+    width: 100%;
+    padding: 8px 30px 8px 10px;
+    font-family: inherit;
+    font-size: 0.95rem;
+  }
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #999;
+    padding: 2px 6px;
+    font-size: 1.05rem;
+    line-height: 1;
+    cursor: pointer;
+    display: none;
+  }
+  .search-clear.visible { display: inline-block; }
+  .emoji-refresh-btn {
+    padding: 8px 14px;
+    white-space: nowrap;
+  }
+
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .group-title h2 {
+    margin: 0;
+    font-size: 1.2rem;
+  }
+  .group-count {
+    color: #999;
+    font-size: 0.9rem;
+  }
+  .folder-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+
+  .emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+  }
+  .emoji-item {
+    content-visibility: auto;
+    contain-intrinsic-size: 100px 112px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: #171717;
+    border: 1px solid #2b2b2b;
+    border-radius: 8px;
+    padding: 8px 6px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    position: relative;
+    min-width: 0;
+  }
+  .emoji-item[hidden] {
+    display: none !important;
+  }
+  .emoji-item:hover {
+    border-color: var(--accent-color);
+    background: #202020;
+  }
+  .emoji-thumb {
+    width: 64px;
+    height: 64px;
+    background: #141414;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .emoji-thumb img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .emoji-name {
+    margin-top: 6px;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    color: var(--text-color);
+    text-align: center;
+    width: 100%;
+    word-break: break-all;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .emoji-badges {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    margin-top: auto;
+    padding-top: 6px;
+    width: 100%;
+    overflow: hidden;
+  }
+  .src-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.66rem;
+    line-height: 1;
+    border-radius: 4px;
+    font-weight: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .src-official { background: rgba(33, 150, 243, 0.22); color: #64b5f6; border: 1px solid rgba(33, 150, 243, 0.45); }
+  .src-room     { background: rgba(76, 175, 80, 0.22);  color: #81c784; border: 1px solid rgba(76, 175, 80, 0.45); }
+  .src-upower   { background: rgba(156, 39, 176, 0.22); color: #ce93d8; border: 1px solid rgba(156, 39, 176, 0.45); }
+  .src-other    { background: rgba(158, 158, 158, 0.2); color: #bdbdbd; border: 1px solid rgba(158, 158, 158, 0.4); }
+  .dyn-badge    { background: rgba(255, 174, 75, 0.18); color: var(--accent-color); border: 1px solid rgba(255, 174, 75, 0.4); }
+  .src-series {
+    background: rgba(3, 218, 198, 0.16);
+    color: #4dd0e1;
+    border: 1px solid rgba(3, 218, 198, 0.4);
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .series-section {
+    margin-bottom: 18px;
+  }
+  .series-section:last-child {
+    margin-bottom: 0;
+  }
+  .series-section[hidden] {
+    display: none !important;
+  }
+  .series-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #2a2a2a;
+  }
+  .series-title {
+    font-size: 0.96rem;
+    font-weight: bold;
+    color: var(--accent-color);
+  }
+  .series-meta {
+    font-size: 0.8rem;
+    color: #888;
+  }
+
+  .empty-tip {
+    color: #888;
+    padding: 16px 0;
+    font-size: 0.92rem;
+  }
+  .error-tip {
+    color: #ff6b6b;
+    padding: 12px 0;
+    font-size: 0.92rem;
+  }
+
+  /* 检查更新结果栏 */
+  .check-result-box {
+    background: #171717;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 0.88rem;
+  }
+  .check-result-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .check-result-summary {
+    color: var(--text-color);
+  }
+  .check-result-note {
+    color: #777;
+    font-size: 0.82rem;
+  }
+  .check-result-ok {
+    color: #4caf50;
+    font-weight: bold;
+  }
+  .check-result-err {
+    color: #ff6b6b;
+  }
+  .check-missing-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+    margin: 10px 0;
+  }
+  .check-missing-tag {
+    background: #242424;
+    border: 1px solid #383838;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 0.82rem;
+    color: #ddd;
+  }
+
+  /* 详情弹窗 */
+  .emoji-modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .emoji-modal-overlay.open { display: flex; }
+  .emoji-modal {
+    background: var(--card-bg);
+    border: 1px solid #444;
+    border-radius: 10px;
+    width: 440px;
+    max-width: 100%;
+    max-height: 90vh;
+    overflow: auto;
+    padding: 18px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+  }
+  .emoji-modal-preview {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #141414;
+    border: 1px solid #2b2b2b;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 14px;
+    min-height: 110px;
+  }
+  .emoji-modal-preview img {
+    max-width: 160px;
+    max-height: 160px;
+    object-fit: contain;
+  }
+  .emoji-modal-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .emoji-modal-title h3 {
+    margin: 0;
+    font-size: 1.15rem;
+    word-break: break-all;
+  }
+  .emoji-meta-list {
+    font-size: 0.88rem;
+    border-top: 1px solid var(--border-color);
+  }
+  .emoji-meta-row {
+    display: flex;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid #282828;
+  }
+  .emoji-meta-label {
+    color: #999;
+    width: 78px;
+    flex-shrink: 0;
+  }
+  .emoji-meta-value {
+    color: var(--text-color);
+    word-break: break-all;
+    font-family: Consolas, monospace;
+  }
+  .emoji-modal-foot {
+    margin-top: 14px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  @media (max-width: 640px) {
+    .emoji-grid {
+      grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+      gap: 8px;
+    }
+    .emoji-thumb {
+      width: 52px;
+      height: 52px;
+    }
+    .emoji-search-wrap {
+      max-width: none;
+    }
+  }
+</style>
+
+<div class="card">
+  <div class="emoji-toolbar">
+    <div class="platform-tabs" id="platform-tabs">
+      <button class="platform-tab active" data-platform="bilibili">B站</button>
+      <button class="platform-tab" data-platform="douyin">抖音</button>
+      <button class="platform-tab" data-platform="douyu">斗鱼</button>
+    </div>
+    <div class="emoji-search-wrap">
+      <div class="search-box">
+        <input id="emoji-search" type="text" placeholder="搜索表情名 / unique / 来源..." autocomplete="off">
+        <button id="emoji-search-clear" class="search-clear" type="button" title="清空">×</button>
+      </div>
+      <button id="emoji-refresh" class="emoji-refresh-btn" type="button">刷新</button>
+    </div>
+  </div>
+</div>
+
+<div class="card" id="pack-card">
+  <div class="card-head" style="margin-bottom:12px;">
+    <div class="group-title">
+      <button id="btn-open-pack" class="folder-btn" type="button" title="打开文件夹">📁</button>
+      <h2>表情包</h2>
+      <span id="pack-count" class="group-count">加载中...</span>
+    </div>
+    <div class="btn-row">
+      <div id="pack-filters" class="btn-row" style="display:none;">
+        {{ subtle_btn('全部', active=true, data_filter='all') }}
+        {{ subtle_btn('显示', data_filter='显示') }}
+        {{ subtle_btn('隐藏', data_filter='隐藏') }}
+        {{ subtle_btn('限时', data_filter='限时') }}
+        {{ subtle_btn('其他', data_filter='其他') }}
+        <span class="btn-sep" aria-hidden="true"></span>
+      </div>
+      {{ subtle_btn('检查更新', id='btn-check-pack') }}
+      {{ subtle_btn('收起', id='toggle-pack') }}
+    </div>
+  </div>
+  <div id="pack-check-result" class="check-result-box" style="display:none;"></div>
+  <div id="pack-body">
+    <div id="pack-grid" class="emoji-grid"></div>
+    <div id="pack-series-groups" style="display:none;"></div>
+    <div id="pack-empty" class="empty-tip" style="display:none;"></div>
+  </div>
+</div>
+
+<div class="card" id="emoticon-card" style="display:none;">
+  <div class="card-head" style="margin-bottom:12px;">
+    <div class="group-title">
+      <button id="btn-open-emoticon" class="folder-btn" type="button" title="打开文件夹">📁</button>
+      <h2>纯表情(自动缓存)</h2>
+      <span id="emoticon-count" class="group-count">加载中...</span>
+    </div>
+    <div class="btn-row">
+      <div id="source-filters" class="btn-row">
+        {{ subtle_btn('全部', active=true, data_filter='all') }}
+        {{ subtle_btn('official', data_filter='official') }}
+        {{ subtle_btn('room', data_filter='room') }}
+        {{ subtle_btn('upower', data_filter='upower') }}
+        {{ subtle_btn('other', data_filter='other') }}
+        <span class="btn-sep" aria-hidden="true"></span>
+      </div>
+      {{ subtle_btn('收起', id='toggle-emoticon') }}
+    </div>
+  </div>
+  <div id="emoticon-body">
+    <div id="emoticon-grid" class="emoji-grid"></div>
+    <div id="emoticon-empty" class="empty-tip" style="display:none;"></div>
+  </div>
+</div>
+
+<div id="emoji-modal-overlay" class="emoji-modal-overlay" onclick="if(event.target===this)closeEmojiModal()">
+  <div class="emoji-modal" role="dialog" aria-modal="true">
+    <div class="emoji-modal-preview">
+      <img id="modal-img" src="" alt="">
+    </div>
+    <div class="emoji-modal-title">
+      <h3 id="modal-name"></h3>
+      {{ subtle_btn('复制名称', id='modal-copy-btn') }}
+    </div>
+    <div class="emoji-meta-list" id="modal-meta"></div>
+    <div class="emoji-modal-foot">
+      <button type="button" onclick="closeEmojiModal()">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const VALID_PLATFORMS = ['bilibili', 'douyin', 'douyu'];
+    const params = new URLSearchParams(window.location.search);
+    const initialPlatform = VALID_PLATFORMS.includes(params.get('platform'))
+      ? params.get('platform')
+      : 'bilibili';
+
+    let currentPlatform = initialPlatform;
+    let currentPackFilter = 'all';
+    let currentSourceFilter = 'all';
+    let currentData = null;
+    let packNodes = [];
+    let packSeriesGroups = [];
+    let emoticonNodes = [];
+    let loadSeq = 0;
+    const checkRunning = {};
+    const checkState = {};
+
+    const tabsEl = document.getElementById('platform-tabs');
+    const searchInput = document.getElementById('emoji-search');
+    const searchClearBtn = document.getElementById('emoji-search-clear');
+    const refreshBtn = document.getElementById('emoji-refresh');
+    const packFiltersEl = document.getElementById('pack-filters');
+    const packGrid = document.getElementById('pack-grid');
+    const packSeriesEl = document.getElementById('pack-series-groups');
+    const packEmpty = document.getElementById('pack-empty');
+    const packCountEl = document.getElementById('pack-count');
+    const checkBtn = document.getElementById('btn-check-pack');
+    const checkResultEl = document.getElementById('pack-check-result');
+    const emoticonCard = document.getElementById('emoticon-card');
+    const emoticonGrid = document.getElementById('emoticon-grid');
+    const emoticonEmpty = document.getElementById('emoticon-empty');
+    const emoticonCountEl = document.getElementById('emoticon-count');
+    const sourceFiltersEl = document.getElementById('source-filters');
+
+    function esc(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function sourceClass(source) {
+      if (source === 'official' || source === '显示') return 'src-official';
+      if (source === 'room') return 'src-room';
+      if (source === 'upower' || source === '隐藏') return 'src-upower';
+      if (source === '限时') return 'dyn-badge';
+      return 'src-other';
+    }
+
+    function formatSize(item) {
+      if (item.width && item.height) return item.width + ' × ' + item.height;
+      return '-';
+    }
+
+    function buildTooltip(item, isEmoticon) {
+      const parts = ['名称: ' + item.name];
+      if (isEmoticon) {
+        if (item.unique) parts.push('unique: ' + item.unique);
+        if (item.source) parts.push('来源: ' + item.source);
+        if (item.width && item.height) parts.push('尺寸: ' + item.width + '×' + item.height);
+        if (item.is_dynamic) parts.push('动态图');
+      } else {
+        if (item.tag) parts.push('分类: ' + item.tag);
+        if (item.series) parts.push('系列: ' + item.series);
+        if (item.period) parts.push('限时周期: ' + item.period);
+        if (item.width && item.height) parts.push('尺寸: ' + item.width + '×' + item.height);
+      }
+      parts.push('文件: ' + item.filename);
+      return parts.join('\n');
+    }
+
+    function createEmojiCard(item, isEmoticon) {
+      const card = document.createElement('div');
+      card.className = 'emoji-item';
+      card.title = buildTooltip(item, isEmoticon);
+
+      const thumb = document.createElement('div');
+      thumb.className = 'emoji-thumb';
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.alt = item.name;
+      img.src = item.url;
+      thumb.appendChild(img);
+      card.appendChild(thumb);
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'emoji-name';
+      nameEl.textContent = item.name;
+      card.appendChild(nameEl);
+
+      if (isEmoticon && (item.source || item.is_dynamic)) {
+        const badges = document.createElement('div');
+        badges.className = 'emoji-badges';
+        if (item.source) {
+          const b = document.createElement('span');
+          b.className = 'src-badge ' + sourceClass(item.source);
+          b.textContent = item.source;
+          badges.appendChild(b);
+        }
+        if (item.is_dynamic) {
+          const d = document.createElement('span');
+          d.className = 'src-badge dyn-badge';
+          d.textContent = '动';
+          badges.appendChild(d);
+        }
+        card.appendChild(badges);
+      } else if (!isEmoticon && item.tag) {
+        const badges = document.createElement('div');
+        badges.className = 'emoji-badges';
+        const b = document.createElement('span');
+        b.className = 'src-badge ' + sourceClass(item.tag);
+        b.textContent = item.tag;
+        badges.appendChild(b);
+        if (item.series) {
+          const s = document.createElement('span');
+          s.className = 'src-badge src-series';
+          s.textContent = item.series;
+          badges.appendChild(s);
+        }
+        card.appendChild(badges);
+      }
+
+      card._searchText = [
+        item.name,
+        item.unique || '',
+        item.source || '',
+        item.tag || '',
+        item.series || '',
+        item.period || '',
+      ].join('\n').toLowerCase();
+      card._source = item.source || '';
+      card._tag = item.tag || '';
+      card._item = item;
+      card._isEmoticon = isEmoticon;
+
+      card.addEventListener('click', function () {
+        openEmojiModal(item, isEmoticon);
+      });
+      return card;
+    }
+
+    function renderPlatformTabs(platforms) {
+      if (!Array.isArray(platforms)) return;
+      const buttons = tabsEl.querySelectorAll('.platform-tab');
+      const byPlat = {};
+      platforms.forEach(function (p) { byPlat[p.platform] = p; });
+      buttons.forEach(function (btn) {
+        const p = btn.dataset.platform;
+        const info = byPlat[p];
+        btn.classList.toggle('active', p === currentPlatform);
+        if (info) {
+          const total = (info.pack_count || 0) + (info.emoticon_count || 0);
+          btn.innerHTML = esc(info.label) + '<span class="tab-count">(' + total + ')</span>';
+        }
+      });
+    }
+
+    function updateFilterState() {
+      const q = searchInput.value.trim().toLowerCase();
+      searchClearBtn.classList.toggle('visible', q.length > 0);
+
+      // 表情包分组按搜索词 + 标签筛选过滤
+      const packTotal = packNodes.length;
+      const isPackFiltered = Boolean(q) || currentPackFilter !== 'all';
+      let packMatched = 0;
+
+      if (currentPackFilter === '限时' && packSeriesGroups.length > 0) {
+        packGrid.style.display = 'none';
+        packSeriesEl.style.display = 'block';
+        packSeriesGroups.forEach(function (group) {
+          let matched = 0;
+          group.nodes.forEach(function (node) {
+            const show = !q || node._searchText.includes(q);
+            node.hidden = !show;
+            if (show) matched++;
+          });
+          group.sectionEl.hidden = matched === 0;
+          const total = group.nodes.length;
+          const prefix = group.period ? (group.period + ' · ') : '';
+          group.metaEl.textContent = q
+            ? (prefix + '匹配 ' + matched + ' / 共 ' + total + ' 个')
+            : (prefix + total + ' 个');
+          packMatched += matched;
+        });
+      } else {
+        packSeriesEl.style.display = 'none';
+        packGrid.style.display = '';
+        packNodes.forEach(function (node) {
+          const matchSearch = !q || node._searchText.includes(q);
+          const matchTag = currentPackFilter === 'all' || node._tag === currentPackFilter;
+          const show = matchSearch && matchTag;
+          node.hidden = !show;
+          if (show) packMatched++;
+        });
+      }
+
+      if (packTotal === 0) {
+        packCountEl.textContent = '共 0';
+        packEmpty.textContent = '当前平台暂无表情包文件';
+        packEmpty.style.display = 'block';
+      } else if (isPackFiltered) {
+        packCountEl.textContent = '匹配 ' + packMatched + ' / 共 ' + packTotal;
+        packEmpty.textContent = '没有匹配的表情包';
+        packEmpty.style.display = packMatched === 0 ? 'block' : 'none';
+      } else {
+        packCountEl.textContent = '共 ' + packTotal;
+        packEmpty.style.display = 'none';
+      }
+
+      // 纯表情(自动缓存)分组按搜索词 + 来源筛选过滤
+      const emoTotal = emoticonNodes.length;
+      if (emoTotal === 0) return;
+
+      let emoMatched = 0;
+      emoticonNodes.forEach(function (node) {
+        const matchSearch = !q || node._searchText.includes(q);
+        const matchSource = currentSourceFilter === 'all' || node._source === currentSourceFilter;
+        const show = matchSearch && matchSource;
+        node.hidden = !show;
+        if (show) emoMatched++;
+      });
+      const isFiltered = Boolean(q) || currentSourceFilter !== 'all';
+      if (isFiltered) {
+        emoticonCountEl.textContent = '匹配 ' + emoMatched + ' / 共 ' + emoTotal;
+        emoticonEmpty.textContent = '没有匹配的纯表情(自动缓存)';
+        emoticonEmpty.style.display = emoMatched === 0 ? 'block' : 'none';
+      } else {
+        emoticonCountEl.textContent = '共 ' + emoTotal;
+        emoticonEmpty.style.display = 'none';
+      }
+    }
+
+    function mountGroup(gridEl, items, isEmoticon) {
+      gridEl.textContent = '';
+      const frag = document.createDocumentFragment();
+      const nodes = items.map(function (item) {
+        const el = createEmojiCard(item, isEmoticon);
+        frag.appendChild(el);
+        return el;
+      });
+      gridEl.appendChild(frag);
+      return nodes;
+    }
+
+    function mountLimitedSeries(containerEl, items) {
+      containerEl.textContent = '';
+      const limited = items.filter(function (item) { return item.tag === '限时'; });
+      if (!limited.length) return [];
+
+      const buckets = [];
+      const bucketMap = new Map();
+      limited.forEach(function (item) {
+        const seriesName = item.series || '限时';
+        const period = item.period || '';
+        const key = seriesName + '\0' + period;
+        let bucket = bucketMap.get(key);
+        if (!bucket) {
+          bucket = { series: seriesName, period: period, items: [] };
+          bucketMap.set(key, bucket);
+          buckets.push(bucket);
+        }
+        bucket.items.push(item);
+      });
+
+      const frag = document.createDocumentFragment();
+      const groups = buckets.map(function (bucket) {
+        const sectionEl = document.createElement('div');
+        sectionEl.className = 'series-section';
+
+        const headEl = document.createElement('div');
+        headEl.className = 'series-head';
+
+        const titleEl = document.createElement('span');
+        titleEl.className = 'series-title';
+        titleEl.textContent = bucket.series;
+        headEl.appendChild(titleEl);
+
+        const metaEl = document.createElement('span');
+        metaEl.className = 'series-meta';
+        metaEl.textContent = (bucket.period ? (bucket.period + ' · ') : '') + bucket.items.length + ' 个';
+        headEl.appendChild(metaEl);
+
+        const gridEl = document.createElement('div');
+        gridEl.className = 'emoji-grid';
+        const nodes = bucket.items.map(function (item) {
+          const card = createEmojiCard(item, false);
+          gridEl.appendChild(card);
+          return card;
+        });
+
+        sectionEl.appendChild(headEl);
+        sectionEl.appendChild(gridEl);
+        frag.appendChild(sectionEl);
+        return { sectionEl: sectionEl, metaEl: metaEl, period: bucket.period, nodes: nodes };
+      });
+      containerEl.appendChild(frag);
+      return groups;
+    }
+
+    function loadPlatform(platform) {
+      currentPlatform = platform;
+      const url = new URL(window.location.href);
+      url.searchParams.set('platform', platform);
+      history.replaceState(null, '', url.toString());
+
+      tabsEl.querySelectorAll('.platform-tab').forEach(function (btn) {
+        btn.classList.toggle('active', btn.dataset.platform === platform);
+      });
+      syncCheckUI();
+
+      const seq = ++loadSeq;
+      packCountEl.textContent = '加载中...';
+      emoticonCountEl.textContent = '加载中...';
+      packEmpty.style.display = 'none';
+      emoticonEmpty.style.display = 'none';
+
+      fetch('/api/emoji/gallery?platform=' + encodeURIComponent(platform))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (seq !== loadSeq) return;
+          if (!data || !data.ok) {
+            throw new Error((data && data.message) || '加载失败');
+          }
+          currentData = data;
+          renderPlatformTabs(data.platforms);
+          packNodes = mountGroup(packGrid, data.pack || [], false);
+          packSeriesGroups = mountLimitedSeries(packSeriesEl, data.pack || []);
+          emoticonNodes = mountGroup(emoticonGrid, data.emoticon || [], true);
+
+          const hasPackTags = Array.isArray(data.pack_tags) && data.pack_tags.length > 0;
+          packFiltersEl.style.display = hasPackTags ? '' : 'none';
+          if (!hasPackTags) {
+            currentPackFilter = 'all';
+            packFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
+              btn.classList.toggle('active', btn.dataset.filter === 'all');
+            });
+          }
+
+          const hasEmoticons = emoticonNodes.length > 0;
+          emoticonCard.style.display = hasEmoticons ? '' : 'none';
+          if (!hasEmoticons) {
+            currentSourceFilter = 'all';
+            sourceFiltersEl.querySelectorAll('button[data-filter]').forEach(function (btn) {
+              btn.classList.toggle('active', btn.dataset.filter === 'all');
+            });
+          }
+          updateFilterState();
+        })
+        .catch(function (err) {
+          if (seq !== loadSeq) return;
+          packGrid.textContent = '';
+          packSeriesEl.textContent = '';
+          emoticonGrid.textContent = '';
+          packNodes = [];
+          packSeriesGroups = [];
+          emoticonNodes = [];
+          packSeriesEl.style.display = 'none';
+          packGrid.style.display = '';
+          packFiltersEl.style.display = 'none';
+          emoticonCard.style.display = 'none';
+          packCountEl.textContent = '加载失败';
+          emoticonCountEl.textContent = '加载失败';
+          packEmpty.textContent = '加载失败: ' + err.message;
+          packEmpty.style.display = 'block';
+        });
+    }
+
+    tabsEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('.platform-tab');
+      if (!btn) return;
+      const plat = btn.dataset.platform;
+      if (plat && plat !== currentPlatform) {
+        currentPackFilter = 'all';
+        packFiltersEl.querySelectorAll('button[data-filter]').forEach(function (pill) {
+          pill.classList.toggle('active', pill.dataset.filter === 'all');
+        });
+        currentSourceFilter = 'all';
+        sourceFiltersEl.querySelectorAll('button[data-filter]').forEach(function (pill) {
+          pill.classList.toggle('active', pill.dataset.filter === 'all');
+        });
+        loadPlatform(plat);
+      }
+    });
+
+    searchInput.addEventListener('input', updateFilterState);
+    searchClearBtn.addEventListener('click', function () {
+      searchInput.value = '';
+      updateFilterState();
+      searchInput.focus();
+    });
+    refreshBtn.addEventListener('click', function () {
+      loadPlatform(currentPlatform);
+    });
+
+    packFiltersEl.addEventListener('click', function (e) {
+      const pill = e.target.closest('button[data-filter]');
+      if (!pill) return;
+      currentPackFilter = pill.dataset.filter || 'all';
+      packFiltersEl.querySelectorAll('button[data-filter]').forEach(function (el) {
+        el.classList.toggle('active', el === pill);
+      });
+      updateFilterState();
+    });
+
+    sourceFiltersEl.addEventListener('click', function (e) {
+      const pill = e.target.closest('button[data-filter]');
+      if (!pill) return;
+      currentSourceFilter = pill.dataset.filter || 'all';
+      sourceFiltersEl.querySelectorAll('button[data-filter]').forEach(function (el) {
+        el.classList.toggle('active', el === pill);
+      });
+      updateFilterState();
+    });
+
+    function bindCollapse(btnId, bodyId) {
+      const btn = document.getElementById(btnId);
+      const body = document.getElementById(bodyId);
+      btn.addEventListener('click', function () {
+        const collapsed = body.style.display === 'none';
+        body.style.display = collapsed ? 'block' : 'none';
+        btn.textContent = collapsed ? '收起' : '展开';
+      });
+    }
+    bindCollapse('toggle-pack', 'pack-body');
+    bindCollapse('toggle-emoticon', 'emoticon-body');
+
+    document.getElementById('btn-open-pack').addEventListener('click', function () {
+      if (currentData && currentData.pack_dir) openPath(currentData.pack_dir, 'folder');
+    });
+    document.getElementById('btn-open-emoticon').addEventListener('click', function () {
+      if (currentData && currentData.emoticon_dir) openPath(currentData.emoticon_dir, 'folder');
+    });
+
+    function syncCheckUI() {
+      const running = Boolean(checkRunning[currentPlatform]);
+      checkBtn.disabled = running;
+      checkBtn.textContent = running ? '检查中...' : '检查更新';
+
+      const st = checkState[currentPlatform];
+      if (!st) {
+        checkResultEl.style.display = 'none';
+        checkResultEl.innerHTML = '';
+        return;
+      }
+
+      if (st.type === 'error') {
+        checkResultEl.innerHTML =
+          '<div class="check-result-head">' +
+            '<span class="check-result-err">' + esc(st.message) + '</span>' +
+            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
+          '</div>';
+        checkResultEl.style.display = 'block';
+        return;
+      }
+
+      if (st.type === 'done') {
+        let msg = '已完成：新增 ' + st.downloaded + ' 个表情';
+        if (st.failed && st.failed.length) {
+          msg += '，失败 ' + st.failed.length + ' 个（' +
+            st.failed.map(function (f) { return f.name; }).join('、') + '）';
+        }
+        checkResultEl.innerHTML =
+          '<div class="check-result-head">' +
+            '<span class="' + (st.failed && st.failed.length ? 'check-result-err' : 'check-result-ok') + '">' + esc(msg) + '</span>' +
+            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
+          '</div>';
+        checkResultEl.style.display = 'block';
+        return;
+      }
+
+      const d = st.data || {};
+      const missing = d.missing || [];
+      const note = d.cookie_used
+        ? ' <span class="check-result-note">（使用cookie：' + esc(d.cookie_used) + '）</span>'
+        : '';
+      const summary = '本地已有 <b>' + (d.existing_count || 0) + '</b> 个，远端共 <b>' +
+        (d.unique_count || 0) + '</b> 个' + note;
+
+      if (missing.length === 0) {
+        checkResultEl.innerHTML =
+          '<div class="check-result-head">' +
+            '<span class="check-result-summary">' + summary +
+              ' · <span class="check-result-ok">已是最新，无缺失表情</span></span>' +
+            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
+          '</div>';
+        checkResultEl.style.display = 'block';
+        return;
+      }
+
+      const tagsHtml = missing.map(function (m) {
+        return '<span class="check-missing-tag">' + esc(m.name) + '</span>';
+      }).join('');
+      const dlDisabled = st.downloading ? ' disabled' : '';
+      const dlText = st.downloading ? '下载中...' : ('下载缺失的 ' + missing.length + ' 个');
+      checkResultEl.innerHTML =
+        '<div class="check-result-head">' +
+          '<span class="check-result-summary">' + summary + ' · 缺失 <b>' + missing.length + '</b> 个</span>' +
+          '<div class="btn-row">' +
+            '<button type="button" class="btn-subtle active" data-action="download"' + dlDisabled + '>' + dlText + '</button>' +
+            '<button type="button" class="btn-subtle" data-action="dismiss">关闭</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="check-missing-tags">' + tagsHtml + '</div>';
+      checkResultEl.style.display = 'block';
+    }
+
+    checkBtn.addEventListener('click', function () {
+      const platform = currentPlatform;
+      if (checkRunning[platform]) return;
+      checkRunning[platform] = true;
+      delete checkState[platform];
+      syncCheckUI();
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(function () { controller.abort(); }, 70000);
+      fetch('/api/emoji/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ platform: platform }),
+        signal: controller.signal,
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) {
+            checkState[platform] = { type: 'error', message: (d && d.message) || '检查失败' };
+          } else {
+            checkState[platform] = { type: 'result', data: d, downloading: false };
+          }
+        })
+        .catch(function (e) {
+          checkState[platform] = {
+            type: 'error',
+            message: e.name === 'AbortError' ? '检查超时，请稍后重试' : ('请求失败: ' + e),
+          };
+        })
+        .finally(function () {
+          clearTimeout(timeoutId);
+          delete checkRunning[platform];
+          syncCheckUI();
+        });
+    });
+
+    checkResultEl.addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const platform = currentPlatform;
+      if (action === 'dismiss') {
+        delete checkState[platform];
+        syncCheckUI();
+        return;
+      }
+      if (action === 'download') {
+        const st = checkState[platform];
+        if (!st || st.type !== 'result' || st.downloading) return;
+        const items = (st.data && st.data.missing) || [];
+        if (!items.length) return;
+        st.downloading = true;
+        syncCheckUI();
+
+        fetch('/api/emoji/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ platform: platform, items: items }),
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d || !d.ok) {
+              checkState[platform] = { type: 'error', message: (d && d.message) || '下载失败' };
+              return;
+            }
+            checkState[platform] = {
+              type: 'done',
+              downloaded: d.downloaded || 0,
+              failed: d.failed || [],
+            };
+            if (currentPlatform === platform) {
+              loadPlatform(platform);
+            }
+          })
+          .catch(function (err) {
+            checkState[platform] = { type: 'error', message: '请求失败: ' + err };
+          })
+          .finally(function () {
+            syncCheckUI();
+          });
+      }
+    });
+
+    // 详情弹窗
+    const modalOverlay = document.getElementById('emoji-modal-overlay');
+    const modalImg = document.getElementById('modal-img');
+    const modalName = document.getElementById('modal-name');
+    const modalMeta = document.getElementById('modal-meta');
+    const modalCopyBtn = document.getElementById('modal-copy-btn');
+
+    function addMetaRow(label, value) {
+      const row = document.createElement('div');
+      row.className = 'emoji-meta-row';
+      const l = document.createElement('div');
+      l.className = 'emoji-meta-label';
+      l.textContent = label;
+      const v = document.createElement('div');
+      v.className = 'emoji-meta-value';
+      v.textContent = value;
+      row.appendChild(l);
+      row.appendChild(v);
+      modalMeta.appendChild(row);
+    }
+
+    function openEmojiModal(item, isEmoticon) {
+      modalImg.src = item.url;
+      modalImg.alt = item.name;
+      modalName.textContent = item.name;
+      modalCopyBtn.textContent = '复制名称';
+      modalMeta.textContent = '';
+      addMetaRow('分组', isEmoticon ? '纯表情(自动缓存)' : '表情包');
+      if (isEmoticon) {
+        addMetaRow('unique', item.unique || '-');
+        addMetaRow('来源', item.source || '-');
+        addMetaRow('尺寸', formatSize(item));
+        addMetaRow('动图', item.is_dynamic ? '是' : '否');
+      } else {
+        if (item.tag) addMetaRow('分类', item.tag);
+        if (item.series) addMetaRow('系列', item.series);
+        if (item.period) addMetaRow('限时周期', item.period);
+        if (item.width && item.height) addMetaRow('尺寸', formatSize(item));
+      }
+      addMetaRow('文件名', item.filename);
+      modalOverlay.classList.add('open');
+    }
+
+    window.closeEmojiModal = function () {
+      modalOverlay.classList.remove('open');
+      modalImg.src = '';
+    };
+
+    modalCopyBtn.addEventListener('click', function () {
+      const text = modalName.textContent || '';
+      if (!text) return;
+      const onDone = function () {
+        modalCopyBtn.textContent = '已复制';
+        setTimeout(function () { modalCopyBtn.textContent = '复制名称'; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(onDone).catch(function () {});
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); onDone(); } catch (e) {}
+        document.body.removeChild(ta);
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && modalOverlay.classList.contains('open')) {
+        closeEmojiModal();
+      }
+    });
+
+    // 导航红点轻量轮询
+    startPolling(function () {
+      return fetch('/api/notifications')
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (window.updateNavBadges) updateNavBadges(d.notifications); })
+        .catch(function () {});
+    }, 5000);
+
+    loadPlatform(currentPlatform);
+  })();
+</script>
+{% endblock %}

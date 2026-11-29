@@ -358,10 +358,9 @@ def check(js_source=None, room_id=ROOM_ID):
             if os.path.exists(temp_path):
                 os.remove(temp_path)
 
-    missing, extra, existing_count, unique_count = common.diff_pack(merged, PACK_DIR)
+    missing, existing_count, unique_count = common.diff_pack(merged, PACK_DIR)
     return {
         "missing": missing,
-        "extra": extra,
         "existing_count": existing_count,
         "unique_count": unique_count,
         "bundles": [source_url for source_url, _ in sources],
@@ -374,11 +373,6 @@ def download(items):
         PACK_DIR,
         headers={**common.UA, "Referer": ROOM_URL.format(room_id=ROOM_ID)},
     )
-
-
-def delete_extras(items):
-    with open(MANIFEST, encoding="utf-8") as file:
-        return common.delete_extras(json.load(file), PACK_DIR, items)
 
 
 def main():

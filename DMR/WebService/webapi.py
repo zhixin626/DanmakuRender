@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 import queue
 import secrets
@@ -64,7 +65,7 @@ def _detect_ahk_exe():
         if os.path.isfile(p):
             return p
     return None
-from flask import Flask, request, render_template, redirect, url_for, flash, session, Response
+from flask import Flask, request, render_template, redirect, url_for, flash, session, Response, send_from_directory, abort
 from functools import wraps
 from datetime import datetime
 
@@ -464,7 +465,7 @@ class WebApi:
             cnt = sum(1 for s in dmr.config.get_pending_changes() if dmr.config.defer(s['filename']))
             return {'ok': True, 'message': f'已推迟 {cnt} 个文件到重启'}
 
-        # ---- Cookie 续期 + 表情包检查：已并入配置页(config_list.html 的 Cookie/Emoji 卡片)，
+        # ---- Cookie 续期：已并入配置页(config_list.html 的 Cookie 卡片)，
         #      这里只保留 /cookies 旧地址重定向到配置页，避免老书签 404 ----
         @app.route('/cookies')
         @self.login_required
@@ -496,19 +497,355 @@ class WebApi:
 
         # ---- 表情包检查：查缺失 -> 前端展示 -> 用户确认后再下载 ----
         EMOJI_PLATFORMS = [
-            {'platform': 'bilibili', 'label': 'B站', 'dir': emoji_bilibili.PACK_DIR, 'supported': True},
-            {'platform': 'douyin',   'label': '抖音', 'dir': emoji_douyin.PACK_DIR,  'supported': True},
-            {'platform': 'douyu',    'label': '斗鱼', 'dir': emoji_douyu.PACK_DIR,   'supported': True},
+            {'platform': 'bilibili', 'label': 'B站', 'dir': emoji_bilibili.PACK_DIR},
+            {'platform': 'douyin',   'label': '抖音', 'dir': emoji_douyin.PACK_DIR},
+            {'platform': 'douyu',    'label': '斗鱼', 'dir': emoji_douyu.PACK_DIR},
         ]
+        EMOJI_PLATFORM_MAP = {p['platform']: p for p in EMOJI_PLATFORMS}
+        _SOURCE_ORDER = {'official': 0, 'room': 1, 'upower': 2, 'other': 3}
+        _PACK_TAG_ORDER = {'显示': 0, '隐藏': 1, '限时': 2, '其他': 3}
 
-        @app.route('/api/emoji/list')
+        def _emoticon_source(unique_key: str) -> str:
+            if unique_key.startswith('official_'):
+                return 'official'
+            if unique_key.startswith('room_'):
+                return 'room'
+            if unique_key.startswith('upower_'):
+                return 'upower'
+            return 'other'
+
+        def _norm_emoji_name(name: str) -> str:
+            return str(name or '').strip().strip('[]').strip().lower()
+
+        def _load_pack_metadata(pack_dir: str) -> dict:
+            info_path = os.path.join(pack_dir, 'info.json')
+            if not os.path.isfile(info_path):
+                return {}
+            try:
+                with open(info_path, encoding='utf-8') as f:
+                    loaded = json.load(f)
+            except Exception as exc:
+                self.logger.warning('读取表情 info.json 失败 (%s): %s', info_path, exc)
+                return {}
+            stickers = loaded.get('stickers') if isinstance(loaded, dict) else None
+            if not isinstance(stickers, list) or not stickers:
+                return {}
+
+            series_path = os.path.join(pack_dir, 'series.json')
+            series_map = {}
+            if os.path.isfile(series_path):
+                try:
+                    with open(series_path, encoding='utf-8') as f:
+                        raw_series = json.load(f)
+                    if isinstance(raw_series, dict):
+                        series_map = {str(k): str(v) for k, v in raw_series.items() if v}
+                except Exception as exc:
+                    self.logger.warning('读取表情 series.json 失败 (%s): %s', series_path, exc)
+
+            series_dirty = False
+            show_names = loaded.get('time_limited_show_names')
+            if isinstance(show_names, list):
+                for entry in show_names:
+                    if not isinstance(entry, dict):
+                        continue
+                    st = entry.get('start_timestamp')
+                    show_name = str(entry.get('show_name') or '').strip()
+                    if not (isinstance(st, (int, float)) and st > 0 and show_name):
+                        continue
+                    try:
+                        start_date = datetime.fromtimestamp(st).strftime('%Y-%m-%d')
+                    except (OverflowError, OSError, ValueError):
+                        continue
+                    if start_date not in series_map:
+                        cleaned = re.sub(
+                            r'(?:限时表情)?[\d.\-~～\s]*$', '', show_name
+                        ).strip() or show_name
+                        series_map[start_date] = cleaned
+                        series_dirty = True
+
+            if series_dirty:
+                temp_path = series_path + f'.{os.getpid()}.tmp'
+                try:
+                    with open(temp_path, 'w', encoding='utf-8', newline='\n') as f:
+                        json.dump(series_map, f, ensure_ascii=False, indent=2)
+                        f.write('\n')
+                    os.replace(temp_path, series_path)
+                except Exception as exc:
+                    self.logger.warning('写入表情 series.json 失败 (%s): %s', series_path, exc)
+                finally:
+                    if os.path.exists(temp_path):
+                        try:
+                            os.remove(temp_path)
+                        except OSError:
+                            pass
+
+            meta_map = {}
+            for idx, sticker in enumerate(stickers):
+                if not isinstance(sticker, dict):
+                    continue
+                fname = emoji_common.safe_name(sticker.get('display_name'))
+                if not fname:
+                    continue
+                key = fname.lower()
+                if key in meta_map:
+                    continue
+                if sticker.get('hide') == 0:
+                    tag = '显示'
+                elif sticker.get('time_limited') == 1:
+                    tag = '限时'
+                elif sticker.get('is_system_emoji') == 1 or bool(sticker.get('visible_appid')):
+                    tag = '其他'
+                else:
+                    tag = '隐藏'
+                st = sticker.get('start_timestamp')
+                et = sticker.get('end_timestamp')
+                period = ''
+                start_ts = 0
+                series = ''
+                if isinstance(st, (int, float)) and isinstance(et, (int, float)) and st > 0 and et > 0:
+                    try:
+                        dt_start = datetime.fromtimestamp(st)
+                        period = (
+                            f"{dt_start.strftime('%Y-%m-%d')} ~ "
+                            f"{datetime.fromtimestamp(et).strftime('%Y-%m-%d')}"
+                        )
+                        start_ts = int(st)
+                        if tag == '限时':
+                            start_date = dt_start.strftime('%Y-%m-%d')
+                            series = series_map.get(start_date) or f"{dt_start.strftime('%y.%m')}期"
+                    except (OverflowError, OSError, ValueError):
+                        period = ''
+                        start_ts = 0
+                        series = ''
+                meta_map[key] = {
+                    'tag': tag,
+                    'series': series,
+                    'period': period,
+                    'width': sticker.get('width'),
+                    'height': sticker.get('height'),
+                    'start_ts': start_ts,
+                    'order_idx': idx,
+                }
+            return meta_map
+
+        def _collect_platform_emojis(platform_info: dict, include_items: bool) -> dict:
+            platform = platform_info['platform']
+            pack_dir = platform_info['dir']
+            pack_items = []
+            pack_count = 0
+            pack_meta = _load_pack_metadata(pack_dir) if include_items else {}
+            has_pack_tags = bool(pack_meta)
+            if os.path.isdir(pack_dir):
+                with os.scandir(pack_dir) as entries:
+                    for entry in entries:
+                        if not entry.is_file():
+                            continue
+                        fn = entry.name
+                        if not fn.lower().endswith(emoji_common.IMAGE_EXTENSIONS):
+                            continue
+                        pack_count += 1
+                        if include_items:
+                            stem = os.path.splitext(fn)[0]
+                            item = {
+                                'name': stem,
+                                'filename': fn,
+                                'url': url_for(
+                                    'emoji_image_api',
+                                    platform=platform,
+                                    group='pack',
+                                    filename=fn,
+                                    v=int(entry.stat().st_mtime),
+                                ),
+                            }
+                            if has_pack_tags:
+                                meta = pack_meta.get(stem.lower())
+                                if meta:
+                                    item['tag'] = meta['tag']
+                                    item['series'] = meta['series']
+                                    item['period'] = meta['period']
+                                    item['width'] = meta['width']
+                                    item['height'] = meta['height']
+                                    item['_start_ts'] = meta['start_ts']
+                                    item['_order_idx'] = meta['order_idx']
+                                else:
+                                    item['tag'] = '其他'
+                                    item['series'] = ''
+                                    item['period'] = ''
+                                    item['width'] = None
+                                    item['height'] = None
+                                    item['_start_ts'] = 0
+                                    item['_order_idx'] = 999999
+                            pack_items.append(item)
+                if include_items:
+                    if has_pack_tags:
+                        pack_items.sort(key=lambda item: (
+                            _PACK_TAG_ORDER.get(item['tag'], 9),
+                            -item['_start_ts'] if item['tag'] == '限时' else 0,
+                            item['_order_idx'],
+                            item['name'].lower(),
+                            item['filename'],
+                        ))
+                        for item in pack_items:
+                            item.pop('_start_ts', None)
+                            item.pop('_order_idx', None)
+                    else:
+                        pack_items.sort(key=lambda item: (item['name'].lower(), item['name'], item['filename']))
+
+            emoticon_dir = os.path.join(pack_dir, 'emoticon')
+            existing_files = {}
+            if os.path.isdir(emoticon_dir):
+                with os.scandir(emoticon_dir) as entries:
+                    for entry in entries:
+                        if not entry.is_file():
+                            continue
+                        fn = entry.name
+                        if fn.lower().endswith(emoji_common.IMAGE_EXTENSIONS):
+                            existing_files[fn] = int(entry.stat().st_mtime)
+
+            registry = {}
+            reg_path = os.path.join(emoticon_dir, 'emoticon.json')
+            if os.path.isfile(reg_path):
+                try:
+                    with open(reg_path, encoding='utf-8') as f:
+                        loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        registry = loaded
+                except Exception as exc:
+                    self.logger.warning('读取 emoticon.json 失败 (%s): %s', reg_path, exc)
+
+            emoticon_items = []
+            emoticon_count = 0
+            referenced_files = set()
+
+            def _build_emoticon_item(name: str, unique_key: str, source: str, width, height, is_dynamic: bool, fn: str) -> dict:
+                return {
+                    'name': name,
+                    'norm_name': _norm_emoji_name(name),
+                    'unique': unique_key,
+                    'source': source,
+                    'width': width,
+                    'height': height,
+                    'is_dynamic': is_dynamic,
+                    'filename': fn,
+                    'url': url_for(
+                        'emoji_image_api',
+                        platform=platform,
+                        group='emoticon',
+                        filename=fn,
+                        v=existing_files[fn],
+                    ),
+                }
+
+            for unique_key, entry in registry.items():
+                if not isinstance(entry, dict):
+                    continue
+                fn = os.path.basename(str(entry.get('file') or ''))
+                if not fn or fn not in existing_files:
+                    continue
+                referenced_files.add(fn)
+                emoticon_count += 1
+                if include_items:
+                    u_str = str(unique_key or '')
+                    raw_name = str(entry.get('name') or '').strip()
+                    name = raw_name or u_str or os.path.splitext(fn)[0]
+                    emoticon_items.append(_build_emoticon_item(
+                        name=name,
+                        unique_key=u_str,
+                        source=_emoticon_source(u_str),
+                        width=entry.get('width'),
+                        height=entry.get('height'),
+                        is_dynamic=bool(entry.get('is_dynamic')),
+                        fn=fn,
+                    ))
+
+            for fn in sorted(existing_files.keys() - referenced_files):
+                emoticon_count += 1
+                if include_items:
+                    emoticon_items.append(_build_emoticon_item(
+                        name=os.path.splitext(fn)[0],
+                        unique_key='',
+                        source='other',
+                        width=None,
+                        height=None,
+                        is_dynamic=False,
+                        fn=fn,
+                    ))
+
+            if include_items:
+                emoticon_items.sort(key=lambda item: (
+                    item['norm_name'],
+                    item['name'].lower(),
+                    _SOURCE_ORDER.get(item['source'], 9),
+                    item['unique'],
+                    item['filename'],
+                ))
+
+            return {
+                'pack_count': pack_count,
+                'emoticon_count': emoticon_count,
+                'pack_tags': ['显示', '隐藏', '限时', '其他'] if has_pack_tags else [],
+                'pack': pack_items,
+                'emoticon': emoticon_items,
+            }
+
+        @app.route('/emojis')
         @self.login_required
-        def emoji_list_api():
-            return {'emojis': [{
-                'platform': p['platform'], 'label': p['label'],
-                'dir': _abspath(p['dir']), 'count': emoji_common.count_pack(p['dir']),
-                'supported': p['supported'],
-            } for p in EMOJI_PLATFORMS]}
+        def emojis_page():
+            return render_template('emojis.html')
+
+        @app.route('/api/emoji/gallery')
+        @self.login_required
+        def emoji_gallery_api():
+            platform = (request.args.get('platform') or 'bilibili').strip()
+            target = EMOJI_PLATFORM_MAP.get(platform)
+            if not target:
+                return {'ok': False, 'message': f'未知平台: {platform}'}, 400
+            platforms_summary = []
+            current = None
+            for p in EMOJI_PLATFORMS:
+                is_current = p['platform'] == platform
+                collected = _collect_platform_emojis(p, include_items=is_current)
+                platforms_summary.append({
+                    'platform': p['platform'],
+                    'label': p['label'],
+                    'pack_count': collected['pack_count'],
+                    'emoticon_count': collected['emoticon_count'],
+                })
+                if is_current:
+                    current = collected
+            return {
+                'ok': True,
+                'platform': platform,
+                'label': target['label'],
+                'pack_dir': _abspath(target['dir']),
+                'emoticon_dir': _abspath(os.path.join(target['dir'], 'emoticon')),
+                'platforms': platforms_summary,
+                'pack_tags': current['pack_tags'],
+                'pack': current['pack'],
+                'emoticon': current['emoticon'],
+            }
+
+        @app.route('/api/emoji/image/<platform>/<group>/<filename>')
+        @self.login_required
+        def emoji_image_api(platform, group, filename):
+            target = EMOJI_PLATFORM_MAP.get(platform)
+            if not target or group not in ('pack', 'emoticon'):
+                abort(404)
+            if (
+                not filename
+                or filename != os.path.basename(filename)
+                or '/' in filename
+                or '\\' in filename
+                or filename in ('.', '..')
+                or not filename.lower().endswith(emoji_common.IMAGE_EXTENSIONS)
+            ):
+                abort(404)
+            base_dir = os.path.abspath(
+                target['dir'] if group == 'pack' else os.path.join(target['dir'], 'emoticon')
+            )
+            if not os.path.isdir(base_dir):
+                abort(404)
+            return send_from_directory(base_dir, filename, conditional=True, max_age=86400)
 
         @app.route('/api/emoji/check', methods=['POST'])
         @self.login_required
@@ -551,27 +888,6 @@ class WebApi:
                 return {'ok': True, **result}
             except Exception as e:
                 return {'ok': False, 'message': str(e)}
-
-        @app.route('/api/emoji/delete-extras', methods=['POST'])
-        @self.login_required
-        def emoji_delete_extras_api():
-            body = request.get_json(silent=True) or {}
-            platform = body.get('platform')
-            items = body.get('items') or []
-            try:
-                modules = {
-                    'bilibili': emoji_bilibili,
-                    'douyin': emoji_douyin,
-                    'douyu': emoji_douyu,
-                }
-                module = modules.get(platform)
-                if not module:
-                    return {'ok': False, 'message': f'未知平台: {platform}'}, 400
-                return {'ok': True, **module.delete_extras(items)}
-            except Exception as e:
-                self.logger.exception('删除多余表情失败：platform=%s', platform)
-                message = str(e).strip() or repr(e)
-                return {'ok': False, 'message': f'{type(e).__name__}: {message}'}
 
         @app.route('/api/upload_tasks/<uuid>/stop', methods=['POST'])
         @self.login_required

@@ -1,0 +1,4 @@
+{# 次级工具栏按钮模板：统一渲染筛选、展开/收起等操作按钮 #}
+{% macro subtle_btn(label, id='', active=false, data_filter='', title='') -%}
+<button type="button" class="btn-subtle{{ ' active' if active else '' }}"{% if id %} id="{{ id }}"{% endif %}{% if data_filter %} data-filter="{{ data_filter }}"{% endif %}{% if title %} title="{{ title }}"{% endif %}>{{ label }}</button>
+{%- endmacro %}
