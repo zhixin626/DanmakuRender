@@ -10,6 +10,80 @@ try:
 except ImportError:
     _HAS_CV2 = False
 
+try:
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_python
+    from mediapipe.tasks.python import vision as mp_vision
+    _HAS_MEDIAPIPE = True
+except ImportError:
+    _HAS_MEDIAPIPE = False
+
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_DEFAULT_MODEL_PATH = os.path.join(_PROJECT_ROOT, 'models', 'face_landmarker.task')
+_EYE_BLINK_THRESHOLD = 0.5
+
+
+def _create_face_landmarker(model_path: str = _DEFAULT_MODEL_PATH):
+    if not _HAS_MEDIAPIPE:
+        raise RuntimeError('mediapipe 未安装，无法进行人脸与睁眼检测')
+    if not os.path.isfile(model_path):
+        raise FileNotFoundError(f'缺少 MediaPipe 人脸模型文件: {model_path}')
+    with open(model_path, 'rb') as f:
+        model_buffer = f.read()
+    options = mp_vision.FaceLandmarkerOptions(
+        base_options=mp_python.BaseOptions(model_asset_buffer=model_buffer),
+        running_mode=mp_vision.RunningMode.IMAGE,
+        num_faces=5,
+        output_face_blendshapes=True,
+        min_face_detection_confidence=0.5,
+    )
+    return mp_vision.FaceLandmarker.create_from_options(options)
+
+
+def _detect_faces_and_eyes(landmarker, frame):
+    """使用 MediaPipe FaceLandmarker 检测人脸框与睁眼状态。
+
+    返回 ``(valid_faces, eye_status)``：
+    - ``valid_faces``: 按面积降序排列的 ``(fx, fy, fw, fh)`` 列表；
+    - ``eye_status``: ``'open'`` / ``'closed'`` / ``'none'``。
+    """
+    fh_img, fw_img = frame.shape[:2]
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+    result = landmarker.detect(mp_image)
+
+    if not result.face_landmarks:
+        return [], 'none'
+
+    candidates = []
+    for idx, landmarks in enumerate(result.face_landmarks):
+        xs = [lm.x * fw_img for lm in landmarks]
+        ys = [lm.y * fh_img for lm in landmarks]
+        x1 = max(0, int(min(xs)))
+        y1 = max(0, int(min(ys)))
+        x2 = min(fw_img, int(max(xs)))
+        y2 = min(fh_img, int(max(ys)))
+        fw, fh = x2 - x1, y2 - y1
+        if fw <= fw_img * 0.08 or fh <= 0:
+            continue
+
+        is_open = True
+        if result.face_blendshapes and idx < len(result.face_blendshapes):
+            scores = {b.category_name: b.score for b in result.face_blendshapes[idx]}
+            blink_l = scores.get('eyeBlinkLeft', 0.0)
+            blink_r = scores.get('eyeBlinkRight', 0.0)
+            is_open = blink_l < _EYE_BLINK_THRESHOLD and blink_r < _EYE_BLINK_THRESHOLD
+
+        candidates.append((fw * fh, (x1, y1, fw, fh), is_open))
+
+    if not candidates:
+        return [], 'none'
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    valid_faces = [box for _, box, _ in candidates]
+    eye_status = 'open' if any(is_open for _, _, is_open in candidates) else 'closed'
+    return valid_faces, eye_status
+
 
 def _save_image(frame, path: str, quality: int = 97) -> bool:
     ret, buf = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
@@ -85,70 +159,56 @@ def extract_best_frame(video_path: str, output_dir: str = None, sample_count: in
     frames_dir = os.path.join(output_dir, 'frames')
     os.makedirs(frames_dir, exist_ok=True)
 
-    face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-    eye_cascade  = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
-
     cap = cv2.VideoCapture(video_path)
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    fw_img = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    fh_img = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    try:
+        total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        fw_img = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        fh_img = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
 
-    # 检测 SAR（样本宽高比），有些直播录制格式像素非方形
-    sar_num = cap.get(cv2.CAP_PROP_SAR_NUM)
-    sar_den = cap.get(cv2.CAP_PROP_SAR_DEN)
-    if sar_num > 0 and sar_den > 0 and abs(sar_num - sar_den) > 0.01:
-        display_w = int(round(fw_img * sar_num / sar_den))
-    else:
-        display_w = fw_img
+        # 检测 SAR（样本宽高比），有些直播录制格式像素非方形
+        sar_num = cap.get(cv2.CAP_PROP_SAR_NUM)
+        sar_den = cap.get(cv2.CAP_PROP_SAR_DEN)
+        if sar_num > 0 and sar_den > 0 and abs(sar_num - sar_den) > 0.01:
+            display_w = int(round(fw_img * sar_num / sar_den))
+        else:
+            display_w = fw_img
 
-    sample_range = total_frames // 3
-    step = max(1, sample_range // sample_count)
-    frame_number = 1
-    all_frames = []
-    open_frames = []
+        sample_range = total_frames // 3
+        step = max(1, sample_range // sample_count)
+        frame_number = 1
+        all_frames = []
+        open_frames = []
 
-    for i in range(0, sample_range, step):
-        cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-        ret, frame = cap.read()
-        if not ret:
-            continue
+        with _create_face_landmarker() as landmarker:
+            for i in range(0, sample_range, step):
+                cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+                ret, frame = cap.read()
+                if not ret:
+                    continue
 
-        # 应用 SAR 校正，确保画面比例正确
-        if display_w != fw_img:
-            frame = cv2.resize(frame, (display_w, fh_img))
+                # 应用 SAR 校正，确保画面比例正确
+                if display_w != fw_img:
+                    frame = cv2.resize(frame, (display_w, fh_img))
 
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        brightness = np.mean(gray)
-        if brightness < 30:
-            frame_number += 1
-            continue
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                brightness = np.mean(gray)
+                if brightness < 30:
+                    frame_number += 1
+                    continue
 
-        sharpness = cv2.Laplacian(gray, cv2.CV_64F).var()
-        score = sharpness * (brightness / 255)
+                sharpness = cv2.Laplacian(gray, cv2.CV_64F).var()
+                score = sharpness * (brightness / 255)
 
-        faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
-        valid_faces = [(fx, fy, fw, fh) for (fx, fy, fw, fh) in faces if fw > fw_img * 0.1]
+                valid_faces, eye_status = _detect_faces_and_eyes(landmarker, frame)
 
-        eye_status = 'none'
-        if len(valid_faces) > 0:
-            for (fx, fy, fw, fh) in valid_faces:
-                face_roi = gray[fy:fy + int(fh * 0.6), fx:fx + fw]
-                eyes = eye_cascade.detectMultiScale(face_roi, scaleFactor=1.1, minNeighbors=8)
-                valid_eyes = [(ex, ey, ew, eh) for (ex, ey, ew, eh) in eyes if fw * 0.10 < ew < fw * 0.40]
-                if len(valid_eyes) >= 2:
-                    eye_status = 'open'
-                    break
-            else:
-                eye_status = 'closed'
-
-        _save_image(frame, os.path.join(frames_dir, f'frame{frame_number}.jpg'))
-        record = {'frame': frame, 'score': score, 'index': frame_number, 'faces': valid_faces}
-        all_frames.append(record)
-        if eye_status == 'open':
-            open_frames.append(record)
-        frame_number += 1
-
-    cap.release()
+                _save_image(frame, os.path.join(frames_dir, f'frame{frame_number}.jpg'))
+                record = {'frame': frame, 'score': score, 'index': frame_number, 'faces': valid_faces}
+                all_frames.append(record)
+                if eye_status == 'open':
+                    open_frames.append(record)
+                frame_number += 1
+    finally:
+        cap.release()
 
     if open_frames:
         best = max(open_frames, key=lambda x: x['score'])

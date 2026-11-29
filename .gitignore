@@ -42,6 +42,7 @@ perf/outputs/
 /演示视频/
 # Local performance fixtures copied from the user machine; never commit large binary packs/configs.
 /emoji_pack/
+/models/
 /perf/configs_snapshot/
 /**/__pycache__/
 
