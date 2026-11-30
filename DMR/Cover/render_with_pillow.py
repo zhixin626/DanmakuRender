@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 import logging
+import math
 import os
 from pathlib import Path
 
@@ -34,7 +35,7 @@ STROKE_WIDTH = 5
 NAME_TOP_Y = (4.0 - 3.4) * PX_PER_UNIT  # 81.0
 YEAR_FONT_SIZE = 230
 YEAR_UNDERLINE_BUFF = 14.0
-YEAR_UNDERLINE_WIDTH = 5
+YEAR_UNDERLINE_WIDTH = 7
 YEAR_NEXT_TO_BUFF = 34.0
 
 _PRIMARY_FONT_FAMILY = "WenYue XinQingNianTi (Authorization Required)"
@@ -119,11 +120,41 @@ def _resolve_font_path(kind):
     return None
 
 
-def _load_font(kind, size):
+def _apply_font_weight(font, font_weight):
+    if font_weight is None:
+        return font
+    try:
+        axes = font.get_variation_axes()
+    except Exception:
+        axes = None
+    if not axes:
+        return font
+    values = []
+    for idx, axis in enumerate(axes):
+        name = axis.get("name", "")
+        if isinstance(name, bytes):
+            name = name.decode("utf-8", errors="ignore")
+        if name.lower() == "weight" or idx == 0:
+            lo = axis.get("minimum", font_weight)
+            hi = axis.get("maximum", font_weight)
+            values.append(max(lo, min(hi, float(font_weight))))
+        else:
+            values.append(axis.get("default", 0))
+    try:
+        font.set_variation_by_axes(values)
+    except Exception as exc:
+        logger.debug("设置可变字重失败: %s", exc)
+    return font
+
+
+def _load_font(kind, size, font_path=None, font_weight=None):
     size = max(1, int(round(size)))
-    path = _resolve_font_path(kind)
+    path = str(font_path) if (font_path and kind == "primary") else _resolve_font_path(kind)
     if path:
-        return ImageFont.truetype(path, size=size)
+        font = ImageFont.truetype(path, size=size)
+        if kind == "primary":
+            font = _apply_font_weight(font, font_weight)
+        return font
     return ImageFont.load_default(size=size)
 
 
@@ -170,19 +201,22 @@ def _create_canvas(image_path, frame_opacity, transparent=False):
     return Image.alpha_composite(canvas, layer)
 
 
-def _measure_stacked_lines(items, edge):
+def _measure_stacked_lines(items, edge, font_path=None, font_weight=None):
     """按相对字号在基准字号下测量多行，再在最终字号下重新精确排版。"""
     base_items = []
     unit_ref_h = 0.0
     for text, color, rel_scale in items:
-        font = _load_font("primary", BASE_FONT_SIZE * rel_scale)
+        font = _load_font("primary", BASE_FONT_SIZE * rel_scale, font_path=font_path, font_weight=font_weight)
         _, w, h = _measure_text(text, font)
         base_items.append((text, color, rel_scale, w, h))
         if rel_scale == 1.0 and h > 0:
             unit_ref_h = h
 
     if unit_ref_h <= 0:
-        _, _, unit_ref_h = _measure_text("直播回放", _load_font("primary", BASE_FONT_SIZE))
+        _, _, unit_ref_h = _measure_text(
+            "直播回放",
+            _load_font("primary", BASE_FONT_SIZE, font_path=font_path, font_weight=font_weight),
+        )
         if unit_ref_h <= 0:
             unit_ref_h = float(BASE_FONT_SIZE)
 
@@ -205,7 +239,12 @@ def _measure_stacked_lines(items, edge):
     cur_y = 0.0
     max_w = 0.0
     for text, color, rel_scale, _, _ in base_items:
-        font = _load_font("primary", BASE_FONT_SIZE * rel_scale * fit_scale)
+        font = _load_font(
+            "primary",
+            BASE_FONT_SIZE * rel_scale * fit_scale,
+            font_path=font_path,
+            font_weight=font_weight,
+        )
         bbox, w, h = _measure_text(text, font)
         placed.append({
             "text": text,
@@ -242,6 +281,37 @@ def _draw_text_item(draw, item):
     )
 
 
+def _draw_tapered_underline(canvas, x, center_y, width, max_thickness, color):
+    """绘制中间粗、两端渐细淡出的平滑渐变下划线。"""
+    w = max(1, int(round(width)))
+    pad_y = 2
+    h = max(3, int(math.ceil(max_thickness)) + pad_y * 2)
+    cy = h / 2.0
+    r, g, b, base_a = color
+
+    col_profiles = []
+    for col in range(w):
+        t = (col + 0.5) / w
+        profile = math.sin(math.pi * t)
+        half_h = (max_thickness / 2.0) * (profile ** 0.85)
+        tip_alpha = min(1.0, (profile ** 0.45) * 1.15)
+        col_profiles.append((half_h, tip_alpha))
+
+    pixels = []
+    for row in range(h):
+        dist = abs((row + 0.5) - cy)
+        for half_h, tip_alpha in col_profiles:
+            cov = max(0.0, min(1.0, half_h + 0.5 - dist))
+            a = int(round(base_a * cov * tip_alpha))
+            pixels.append((r, g, b, a))
+
+    patch = Image.new("RGBA", (w, h))
+    patch.putdata(pixels)
+    dest_x = int(round(x))
+    dest_y = int(round(center_y - cy))
+    canvas.alpha_composite(patch, dest=(dest_x, dest_y))
+
+
 def _save_image(image, output_dir, output_filename):
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -260,6 +330,8 @@ def render_template_cover(
     frame_opacity=0.2,
     output_filename=None,
     edge=0,
+    font_path=None,
+    font_weight=None,
 ):
     """使用 Pillow 渲染主播名 + 日期 + 年份模板封面。"""
     edge = _edge_value(edge)
@@ -270,7 +342,9 @@ def render_template_cover(
         (str(time), "#FFFFFF", 1.5),
         ("直播回放", "#FFFFFF", 1.0),
     ]
-    placed, group_w, group_h = _measure_stacked_lines(items, edge)
+    placed, group_w, group_h = _measure_stacked_lines(
+        items, edge, font_path=font_path, font_weight=font_weight
+    )
     if not placed:
         raise ValueError("封面文字不能为空")
 
@@ -336,11 +410,10 @@ def render_template_cover(
             "x": year_x,
             "y": year_y,
         })
-        draw.line(
-            [(year_x, underline_y), (year_x + year_w, underline_y)],
-            fill=year_rgba,
-            width=YEAR_UNDERLINE_WIDTH,
+        _draw_tapered_underline(
+            canvas, year_x, underline_y, year_w, YEAR_UNDERLINE_WIDTH, year_rgba
         )
+        draw = ImageDraw.Draw(canvas)
 
     for item in placed:
         _draw_text_item(draw, item)
@@ -357,6 +430,8 @@ def render_text_cover(
     output_filename=None,
     edge=0,
     transparent=False,
+    font_path=None,
+    font_weight=None,
 ):
     """纵向排列一组文字，并缩放到安全区域。"""
     edge = _edge_value(edge)
@@ -376,7 +451,9 @@ def render_text_cover(
 
     canvas = _create_canvas(image_path, frame_opacity, transparent=bool(transparent))
     items = [(text, col, 1.0) for text, col in zip(texts, colors)]
-    placed, group_w, group_h = _measure_stacked_lines(items, edge)
+    placed, group_w, group_h = _measure_stacked_lines(
+        items, edge, font_path=font_path, font_weight=font_weight
+    )
     if group_w <= 0 or group_h <= 0:
         raise ValueError("cover.texts 不能全为空")
 
