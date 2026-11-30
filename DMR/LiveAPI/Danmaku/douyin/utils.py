@@ -2,7 +2,7 @@ import os
 import hashlib
 import random
 import jsengine
-from DMR.LiveAPI.douyin import douyin_utils
+from DMR.LiveAPI.Stream.douyin import douyin_utils
 
 _WEBMSSDK_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'webmssdk.js')
 with open(_WEBMSSDK_PATH, 'r', encoding='utf-8') as _f:

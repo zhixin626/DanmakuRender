@@ -22,7 +22,7 @@ from .render_with_manimgl import (
     render_text_cover_with_manimgl,
     rendercover_with_manimgl,
 )
-from .utils import replace_keywords
+from DMR.utils import replace_keywords
 
 logger = logging.getLogger(__name__)
 

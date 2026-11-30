@@ -9,8 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed, TimeoutError, w
 from os.path import join,exists,splitext
 from datetime import datetime
 from DMR.Downloader.Danmaku import DanmakuDownloader
-from .ffmpeg import FFmpegDownloader
-from .streamgears import StreamgearsDownloader
+from .Stream import FFmpegDownloader, StreamgearsDownloader
 from DMR.LiveAPI import *
 from DMR.utils import *
 from pathlib import Path

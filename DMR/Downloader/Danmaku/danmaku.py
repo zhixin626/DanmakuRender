@@ -6,7 +6,7 @@ import platform
 import threading
 import time
 
-from DMR.LiveAPI.danmaku import DanmakuClient
+from DMR.LiveAPI.Danmaku import DanmakuClient
 from DMR.utils.danmaku import (
     EntryDanmaku,
     GiftDanmaku,

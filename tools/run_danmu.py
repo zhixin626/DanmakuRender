@@ -40,7 +40,7 @@ os.environ['http_proxy'] = ''
 os.environ['https_proxy'] = ''
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from DMR.LiveAPI.danmaku import DanmakuClient
+from DMR.LiveAPI.Danmaku import DanmakuClient
 from DMR.utils import BaseDanmaku
 
 logging.basicConfig(level=logging.WARNING, format='%(asctime)s %(levelname)s %(message)s')

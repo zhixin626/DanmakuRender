@@ -21,7 +21,7 @@ from urllib import parse
 
 # import aiohttp
 from DMR.utils import VideoInfo, replace_keywords
-from DMR.utils.cover import prepare_cover
+from DMR.Cover import prepare_cover
 from DMR.utils.logintools import bili_login
 from concurrent.futures.thread import ThreadPoolExecutor
 import concurrent

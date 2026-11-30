@@ -13,7 +13,7 @@ import sys
 
 from DMR.Config import Config
 from DMR.utils import merge_dict, replace_keywords
-from DMR.utils.cover import prepare_cover
+from DMR.Cover import prepare_cover
 from DMR.utils.prompts import (
     ask_choice,
     ask_output,

@@ -3,7 +3,7 @@ import os
 
 import requests
 
-from DMR.LiveAPI.douyin import douyin_utils
+from DMR.LiveAPI.Stream.douyin import douyin_utils
 from DMR.Login.cookiemgr import PLATFORM_PREFIXES, load_cookie_dict
 from . import common
 

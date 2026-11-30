@@ -174,7 +174,7 @@ class StreamgearsDownloader:
         )
         streamgears_args = [
             sys.executable,
-            "DMR/Downloader/streamgears_wrapper.py",
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "streamgears_wrapper.py"),
             "-i",
             self.stream_url,
             "-o",

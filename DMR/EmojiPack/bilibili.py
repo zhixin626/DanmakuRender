@@ -17,7 +17,7 @@ ROOM_ID = "24486091"
 
 def _get_buvid():
     """B站风控(2025-06后)要求cookie里带buvid3/buvid4才会给全量表情包(含[dog]等老式表情)，
-    否则只给缩水的默认集。这个接口不需要登录，现场生成一份就行，跟 DMR/LiveAPI/danmaku/bilibili.py
+    否则只给缩水的默认集。这个接口不需要登录，现场生成一份就行，跟 DMR/LiveAPI/Danmaku/bilibili.py
     里弹幕连接用的是同一个套路。"""
     req = urllib.request.Request(BUVID_API, headers=common.UA)
     data = json.load(urllib.request.urlopen(req, timeout=10))

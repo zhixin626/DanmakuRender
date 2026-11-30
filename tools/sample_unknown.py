@@ -24,7 +24,7 @@ os.environ['http_proxy'] = ''
 os.environ['https_proxy'] = ''
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from DMR.LiveAPI.danmaku import DanmakuClient
+from DMR.LiveAPI.Danmaku import DanmakuClient
 from DMR.utils import BaseDanmaku
 from run_danmu import detect_platform, auto_cookie
 
@@ -42,7 +42,7 @@ def _jsonable(o):
     payload = getattr(o, 'payload', None)
     if isinstance(payload, (bytes, bytearray)):
         try:
-            from DMR.LiveAPI.danmaku.douyin import _decode_protobuf_raw
+            from DMR.LiveAPI.Danmaku.douyin import _decode_protobuf_raw
             return {"method": getattr(o, 'method', ''), "decoded": _decode_protobuf_raw(payload)}
         except Exception:
             pass

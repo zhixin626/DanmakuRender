@@ -23,7 +23,7 @@ from google.protobuf import json_format
 from DMR.Login.cookiemgr import load_cookie_dict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from DMR.LiveAPI.douyin import douyin_utils
+from DMR.LiveAPI.Stream.douyin import douyin_utils
 from DMR.utils import (
     split_url, cookiestr2dict, BaseDanmaku, UserDanmaku,
     GiftDanmaku, MemberDanmaku, EntryDanmaku,

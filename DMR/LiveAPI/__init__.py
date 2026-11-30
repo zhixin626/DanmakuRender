@@ -1,9 +1,7 @@
 from ..utils import *
 import logging
 
-from .bilibili import bilibili
-from .douyin import douyin
-from .douyu import douyu
+from .Stream import bilibili, douyin, douyu
 
 logger = logging.getLogger(__name__)
 

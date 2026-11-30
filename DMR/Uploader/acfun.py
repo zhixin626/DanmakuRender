@@ -7,7 +7,7 @@ from math import ceil
 from pathlib import Path
 
 from DMR.utils import replace_keywords
-from DMR.utils.cover import prepare_cover
+from DMR.Cover import prepare_cover
 from DMR.Login.cookiemgr import load_cookie_dict, PLATFORM_PREFIXES
 
 try:

@@ -3,7 +3,7 @@ import json, re, select, random, traceback
 import asyncio, aiohttp, zlib, brotli
 from struct import pack, unpack
 from DMR.utils import random_user_agent, BaseDanmaku, UserDanmaku, SuperChatDanmaku, GiftDanmaku, MemberDanmaku, EntryDanmaku
-from DMR.LiveAPI.bilivideo_utils import encode_wbi, getWbiKeys
+from .bilivideo_utils import encode_wbi, getWbiKeys
 from .DMAPI import DMAPI
 from DMR.utils.bark_notifier  import bark_notify
 import base64
