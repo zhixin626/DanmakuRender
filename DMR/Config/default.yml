@@ -628,7 +628,3 @@ webservice_kernel_args:
   force_login: true
   username: admin
   password: admin
-  # 打开文件夹用的 AutoHotkey 脚本路径（复用资源管理器窗口）；留空则用系统默认方式打开
-  folder_opener_ahk: ~
-  # AutoHotkey 可执行程序路径，留空自动探测
-  ahk_exe: ~

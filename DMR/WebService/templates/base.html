@@ -263,7 +263,7 @@
             }
         }
 
-        // 打开服务端机器的文件夹（mode=folder，走 AHK 复用窗口）或文件（mode=file，默认播放器）
+        // 打开服务端机器的文件夹（mode=folder，复用资源管理器窗口）或文件（mode=file，默认播放器）
         function openPath(path, mode) {
             if (!path) { alert('路径为空'); return; }
             fetch('/api/open', {

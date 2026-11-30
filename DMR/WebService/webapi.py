@@ -58,14 +58,56 @@ def _format_synctitle_result(result: dict) -> str:
     return "\n".join(lines).rstrip()
 
 
-def _detect_ahk_exe():
-    """探测 AutoHotkey v2 可执行程序路径，找不到返回 None。"""
-    for p in (r'C:\Program Files\AutoHotkey\v2\AutoHotkey.exe',
-              r'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe',
-              r'C:\Program Files\AutoHotkey\AutoHotkey.exe'):
-        if os.path.isfile(p):
-            return p
-    return None
+def _activate_explorer_window(hwnd):
+    """恢复并激活置顶指定的资源管理器窗口。"""
+    try:
+        import ctypes
+        import win32api
+        import win32con
+        import win32gui
+        import win32process
+
+        try:
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        except Exception:
+            pass
+
+        if win32gui.IsIconic(hwnd):
+            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+
+        fg_hwnd = win32gui.GetForegroundWindow()
+        cur_tid = win32api.GetCurrentThreadId()
+        fg_tid = win32process.GetWindowThreadProcessId(fg_hwnd)[0] if fg_hwnd else 0
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            try:
+                win32process.AttachThreadInput(cur_tid, fg_tid, True)
+                attached = True
+            except Exception:
+                attached = False
+
+        try:
+            win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)
+            win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)
+        except Exception:
+            pass
+
+        try:
+            ctypes.windll.user32.SwitchToThisWindow(hwnd, True)
+        except Exception:
+            pass
+
+        try:
+            win32gui.BringWindowToTop(hwnd)
+            win32gui.SetForegroundWindow(hwnd)
+        finally:
+            if attached:
+                try:
+                    win32process.AttachThreadInput(cur_tid, fg_tid, False)
+                except Exception:
+                    pass
+    except Exception:
+        pass
 from flask import Flask, request, render_template, redirect, url_for, flash, session, Response, send_from_directory, abort
 from functools import wraps
 from datetime import datetime
@@ -118,9 +160,6 @@ class WebApi:
         self.webapp = None
         self.webapp_thread = None
         self.config_dir=config_dir
-        # 打开文件夹用的 AutoHotkey 脚本（复用资源管理器窗口）；留空则回退 os.startfile（每次新开窗口）
-        self.folder_opener_ahk = kwargs.get('folder_opener_ahk')
-        self.ahk_exe = kwargs.get('ahk_exe') or _detect_ahk_exe()
 
     def login_required(self, f):
         @wraps(f)
@@ -1249,24 +1288,65 @@ class WebApi:
         }
 
     def _open_folder(self, path):
-        """打开文件夹：优先用 AutoHotkey 脚本复用资源管理器窗口（参考用户的 Sublime 插件做法），
-        否则回退 os.startfile（每次新开窗口）。"""
-        ahk_script = self.folder_opener_ahk
-        if ahk_script and os.path.isfile(ahk_script):
+        """打开文件夹：优先通过 pywin32 复用现有资源管理器窗口，无现成窗口时新开窗口。"""
+        norm = os.path.normpath(str(path))
+        if os.path.isfile(norm):
+            norm = os.path.dirname(norm)
+
+        try:
+            import pythoncom
+            import win32com.client
+            import win32con
+            import win32gui
+
+            pythoncom.CoInitialize()
             try:
-                if self.ahk_exe and os.path.isfile(self.ahk_exe):
-                    subprocess.Popen([self.ahk_exe, ahk_script, path])
-                else:
-                    # 退回系统关联方式执行 .ahk
-                    subprocess.Popen([ahk_script, path], shell=True)
-                self.logger.info(f'[open_folder] 用 AHK 打开文件夹: {path}')
+                windows = list(win32com.client.Dispatch('Shell.Application').Windows())
+
+                # 第一轮：优先复用未最小化的 Explorer 窗口
+                for wb in windows:
+                    try:
+                        if not str(getattr(wb, 'FullName', '')).lower().endswith('\\explorer.exe'):
+                            continue
+                        hwnd = int(wb.HWND)
+                        if win32gui.IsIconic(hwnd):
+                            continue
+                        wb.Navigate(norm)
+                        _activate_explorer_window(hwnd)
+                        self.logger.info(f'[open_folder] 复用可见资源管理器窗口: {norm}')
+                        return
+                    except Exception:
+                        continue
+
+                # 第二轮：恢复并复用最小化的 Explorer 窗口
+                for wb in windows:
+                    try:
+                        if not str(getattr(wb, 'FullName', '')).lower().endswith('\\explorer.exe'):
+                            continue
+                        hwnd = int(wb.HWND)
+                        if win32gui.IsIconic(hwnd):
+                            win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
+                            time.sleep(0.12)
+                            wb.Navigate(norm)
+                            _activate_explorer_window(hwnd)
+                            self.logger.info(f'[open_folder] 恢复并复用最小化资源管理器窗口: {norm}')
+                            return
+                    except Exception:
+                        continue
+
+                # 第三轮：无现成窗口时显式新开 explorer.exe
+                subprocess.Popen(['explorer.exe', norm])
+                self.logger.info(f'[open_folder] 新开资源管理器窗口: {norm}')
                 return
-            except Exception as e:
-                self.logger.error(f'[open_folder] AHK 调用失败，回退 os.startfile: {e}')
+            finally:
+                pythoncom.CoUninitialize()
+        except Exception as e:
+            self.logger.warning(f'[open_folder] pywin32 打开失败，回退默认方式: {e}')
+
+        if os.name == 'nt':
+            subprocess.Popen(['explorer.exe', norm])
         else:
-            self.logger.info(f'[open_folder] 未配置/找不到 AHK 脚本(folder_opener_ahk={ahk_script})，'
-                             f'用 os.startfile 打开（会新开窗口）: {path}')
-        os.startfile(path)
+            os.startfile(norm)
 
     def get_notifications(self):
         """导航红点汇总：搭便车塞进各页面已有的轮询响应，不新增请求。

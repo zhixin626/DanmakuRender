@@ -325,5 +325,3 @@ webservice_kernel_args:
   host: 0.0.0.0
   port: 5000
   force_login: false
-  folder_opener_ahk: C:/Users/zhixin/Documents/AutoHotkey/filexplorer.ahk
-  ahk_exe: ~
