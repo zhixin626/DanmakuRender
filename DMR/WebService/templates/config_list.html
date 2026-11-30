@@ -470,7 +470,7 @@
         // 只有能真正延长有效期的平台才显示“更新”：B站（刷新令牌）、斗鱼（LTP0 换票）。
         // A站/抖音没有续期接口，到期只能重新登录。
         if (c.platform === 'bilibili' || c.platform === 'douyu') {
-            opsCell = '<span style="white-space:nowrap;">' + renewBtn + ' ' + loginBtn + '</span>';
+            opsCell = '<span style="white-space:nowrap;">' + loginBtn + ' ' + renewBtn + '</span>';
         } else if (c.browser_login) {
             opsCell = loginBtn;
         } else {
