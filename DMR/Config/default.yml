@@ -433,6 +433,12 @@ upload_args:
       frame_opacity: 0.2
       # 所有文字渲染模式：-1 左对齐，0 居中，1 右对齐
       edge: 0
+      # 主字体：可填字体文件路径、系统字体文件名（如 NotoSansSC-VF.ttf）或已安装字体名；留空用默认
+      font: ~
+      # 可变字体字重（如 NotoSansSC-VF.ttf 可填 900）；留空忽略
+      font_weight: ~
+      # 年份字体（同样支持路径/文件名/字体名）；留空默认 Freestyle Script
+      year_font: ~
       name: '{STREAMER.NAME}'
       name_color: '#FFFFFF'
       time_template: '{stime.month}月{stime.day}日'
@@ -508,6 +514,10 @@ upload_args:
       frame_path: ~
       path: ''
       frame_opacity: 0.2
+      # 主字体 / 可变字重 / 年份字体；留空使用默认
+      font: ~
+      font_weight: ~
+      year_font: ~
       name: '{STREAMER.NAME}'
       name_color: '#FFFFFF'
       time_template: '{stime.month}月{stime.day}日'

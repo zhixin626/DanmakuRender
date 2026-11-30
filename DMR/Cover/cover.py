@@ -119,6 +119,8 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
             'frame_opacity': frame_opacity,
             'output_filename': output_filename,
             'edge': cover.get('edge', 0),
+            'font_path': cover.get('font'),
+            'font_weight': cover.get('font_weight'),
         }
         if mode in ('render_text', 'render_text_on_frame'):
             texts = [
@@ -143,6 +145,7 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
                 ),
                 cover.get('name_color', '#111111'),
                 replace_keywords(str(cover.get('year', now.year)), template_context),
+                year_font_path=cover.get('year_font'),
                 **common_kwargs,
             )
         return generated_path, True

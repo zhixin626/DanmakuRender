@@ -147,9 +147,34 @@ def _apply_font_weight(font, font_weight):
     return font
 
 
+@lru_cache(maxsize=32)
+def _resolve_custom_font(font_spec):
+    spec = str(font_spec or "").strip()
+    if not spec:
+        return None
+
+    direct = Path(spec)
+    if direct.is_file():
+        return str(direct)
+
+    for directory in _candidate_font_dirs():
+        candidate = directory / spec
+        if candidate.is_file():
+            return str(candidate)
+
+    matched = _find_font_by_matplotlib((spec,))
+    if matched:
+        return matched
+
+    logger.warning("未找到指定的封面字体 %r，回退到默认字体", spec)
+    return None
+
+
 def _load_font(kind, size, font_path=None, font_weight=None):
     size = max(1, int(round(size)))
-    path = str(font_path) if (font_path and kind == "primary") else _resolve_font_path(kind)
+    path = _resolve_custom_font(font_path) if font_path else None
+    if not path:
+        path = _resolve_font_path(kind)
     if path:
         font = ImageFont.truetype(path, size=size)
         if kind == "primary":
@@ -332,6 +357,7 @@ def render_template_cover(
     edge=0,
     font_path=None,
     font_weight=None,
+    year_font_path=None,
 ):
     """使用 Pillow 渲染主播名 + 日期 + 年份模板封面。"""
     edge = _edge_value(edge)
@@ -364,7 +390,7 @@ def render_template_cover(
 
     # 年份 + 下划线（不随 fit_to_safe 缩放）
     year_str = str(year)
-    year_font = _load_font("year", YEAR_FONT_SIZE)
+    year_font = _load_font("year", YEAR_FONT_SIZE, font_path=year_font_path)
     year_bbox, year_w, year_h = _measure_text(year_str, year_font)
     year_rgba = _parse_color(color)
 
