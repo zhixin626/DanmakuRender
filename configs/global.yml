@@ -261,6 +261,8 @@ upload_args:
       mode: ~
       path: ''
       frame_opacity: 0.2
+      font: 'WenYue-XinQingNianTi-W8-J-2.otf'
+      year_font: 'FREESCPT.TTF'
       time_template: '{stime.month}月{stime.day}日'
       ratio: 16/9
       sample_count: 10
