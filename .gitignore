@@ -48,13 +48,8 @@ perf/outputs/
 /perf/configs_snapshot/
 /**/__pycache__/
 
-# Renderer unit tests and their small visual regression fixtures.
-!/tests/
-!/tests/*.py
-!/tests/references/
-!/tests/references/*.png
-!/tests/references/*.json
-!/tests/references/flicker/
-!/tests/references/flicker/*.png
-!/tests/references/flicker/*.json
+# Assets committed for documentation (such as README comparison images).
+!/assets/
+!/assets/*.jpg
+!/assets/*.png
 *.ttf

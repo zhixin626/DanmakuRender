@@ -393,7 +393,7 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
         futures = []
 
         if self.danmaku:
-            description = f'{self.taskname}的录播弹幕文件, {self.url}, Powered by DanmakuRender: https://github.com/SmallPeaches/DanmakuRender.'
+            description = f'{self.taskname}的录播弹幕文件, {self.url}, Powered by DanmakuRender: https://github.com/zhixin626/DanmakuRender.'
             danmu_output = join(self.output_dir, f'[正在录制]{self.taskname}-{time.strftime("%Y%m%d-%H%M%S",time.localtime())}-Part%03d.jsonl')
             self.dmw = DanmakuDownloader(self.url,
                                      danmu_output,

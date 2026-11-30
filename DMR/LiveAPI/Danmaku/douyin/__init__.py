@@ -17,7 +17,6 @@ import urllib
 import json
 import logging
 import random
-import websocket
 from google.protobuf import json_format
 
 from DMR.Login.cookiemgr import load_cookie_dict

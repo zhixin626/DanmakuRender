@@ -455,7 +455,7 @@ upload_args:
 
       ————————————
       由DanmakuRender录制：
-      https://github.com/SmallPeaches/DanmakuRender
+      https://github.com/zhixin626/DanmakuRender
     # 动态内容，可以使用关键字替换
     dynamic: '{STREAMER.NAME} 的直播回放，{CTIME.YEAR}年{CTIME.MONTH:02d}月{CTIME.DAY:02d}日'
     # 标签（一定要有！多个标签逗号分割）

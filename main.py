@@ -19,7 +19,7 @@ if __name__ == '__main__':
 
     if args.version:
         print(f'DanmakuRender-5 {VERSION}.')
-        print('https://github.com/SmallPeaches/DanmakuRender')
+        print('https://github.com/zhixin626/DanmakuRender')
         exit(0)
 
     config = Config(args.config)

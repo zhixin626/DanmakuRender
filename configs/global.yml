@@ -267,7 +267,7 @@ upload_args:
     desc: |
       主播：{STREAMER.NAME}
       地址：{STREAMER.URL}
-      录制：a fork of https://github.com/SmallPeaches/DanmakuRender
+      录制：https://github.com/zhixin626/DanmakuRender
       ==={p_n}===
       标题：{TITLE}
       开播：{STIME.YEAR:02d}年{STIME.MONTH:02d}月{STIME.DAY:02d}日{STIME.HOUR:02d}点{STIME.MINUTE:02d}分
@@ -305,7 +305,7 @@ upload_args:
       下播：{ETIME.YEAR:02d}年{ETIME.MONTH:02d}月{ETIME.DAY:02d}日{ETIME.HOUR:02d}点{ETIME.MINUTE:02d}分
       时长：{TOTALTIME}
       地址：{STREAMER.URL}
-      录制：a fork of https://github.com/SmallPeaches/DanmakuRender
+      录制：https://github.com/zhixin626/DanmakuRender
       礼物：{revenue_summary}
       排名：{top_ranking}
 
