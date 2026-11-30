@@ -18,9 +18,9 @@ from datetime import datetime
 from pathlib import Path
 
 from .extract_frame import extract_best_frame
-from .render_with_manimgl import (
-    render_text_cover_with_manimgl,
-    rendercover_with_manimgl,
+from .render_with_pillow import (
+    render_template_cover,
+    render_text_cover,
 )
 from DMR.utils import replace_keywords
 
@@ -125,7 +125,7 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
                 replace_keywords(str(text), template_context)
                 for text in cover.get('texts', [])
             ]
-            generated_path = render_text_cover_with_manimgl(
+            generated_path = render_text_cover(
                 texts,
                 cover.get('colors'),
                 transparent=(
@@ -135,7 +135,7 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
                 **common_kwargs,
             )
         else:
-            generated_path = rendercover_with_manimgl(
+            generated_path = render_template_cover(
                 cover.get('name', '未知主播'),
                 replace_keywords(
                     str(cover.get('time_template', '{NOW.MONTH}月{NOW.DAY}日')),
@@ -150,7 +150,7 @@ def prepare_cover(video_path, cover, stime=None, account='', context=None):
         logger.warning(f'封面渲染失败: {e}')
         return fallback_path, False
     finally:
-        # 自动抽出的帧只作为 Manim 输入；用户传入的 frame_path 不归程序所有。
+        # 自动抽出的帧只作为封面背景输入；用户传入的 frame_path 不归程序所有。
         if generated_frame and image_path:
             try:
                 Path(image_path).unlink()

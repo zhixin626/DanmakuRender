@@ -6,7 +6,7 @@
 
 - **三平台直播与弹幕同步录制**：支持 **B站 / 抖音 / 斗鱼**（流媒体自动选用 `ffmpeg` / `streamgears`，弹幕独立记录为带毫秒时间戳的 `.jsonl`，支持无损对齐分段）。
 - **GPU 彩色弹幕渲染（`gpu_render`）**：NVDEC 硬件解码 + CuPy GPU 合成 + NVENC 编码，支持平台官方/房间/隐藏/限时表情包、3D 彩色 Emoji、VIP 边框与左右两侧可累加礼物/SC/舰长药丸面板（GPU 不可用时自动回退 CPU `emoji_dmrender`）。
-- **自动化后处理流水线**：下播自动按分辨率无损合并分段、支持 AI 人脸睁眼检测抽帧（MediaPipe）或 ManimGL 模板封面、B站周期追加分 P 与自动进合集、AcFun 投稿以及延迟移入回收站。
+- **自动化后处理流水线**：下播自动按分辨率无损合并分段、支持 AI 人脸睁眼检测抽帧（MediaPipe）或 Pillow 模板封面、B站周期追加分 P 与自动进合集、AcFun 投稿以及延迟移入回收站。
 - **开箱即用 WebUI**：支持任务启停与配置差异对比/热应用、多平台 Cookie 扫码与一键续期、实时日志流，以及三平台 **表情图鉴与增量更新**（`/emojis`）。
 
 ---
@@ -80,7 +80,7 @@ upload_args:
 
 ### 3. 打开 WebUI 管理后台
 
-启动后会自动打开 `http://127.0.0.1:5000`（端口可在 `webservice_kernel_args.port` 修改，外网访问建议开启 `force_login` 并修改账号密码）：
+启动后会自动打开 `http://127.0.0.1:5000`（端口可在 `webservice_kernel_args.port` 修改）：
 - **任务与 Cookie（`/config`）**：查看任务启停、配置改动 Diff 与热应用；一键新增或更新各平台账号（B站通过 `biliup` 令牌自动续期，斗鱼支持 `LTP0` 无浏览器续期，抖音/AcFun 通过浏览器资料扫码）。
 - **表情图鉴（`/emojis`）**：按 **B站 / 抖音 / 斗鱼** 分类浏览表情包与自动缓存纯表情，支持搜索与只增不删的增量检查更新。
 
@@ -120,7 +120,7 @@ DMR/
 ├── Merger/              # 同分辨率分段无损拼接与超长自动切分
 ├── Uploader/            # B站 Web 接口（biliwebapi）与 AcFun 投稿
 ├── Cleaner/             # 延迟移动、删除与移入回收站
-├── Cover/               # 封面抽帧（MediaPipe）与 ManimGL 模板渲染
+├── Cover/               # 封面抽帧（MediaPipe）与 Pillow 模板渲染
 ├── LiveAPI/
 │   ├── Stream/          # B站 / 抖音 / 斗鱼房间状态与取流适配
 │   └── Danmaku/         # 三平台弹幕 WebSocket 与 protobuf 解码
@@ -145,6 +145,6 @@ DMR/
 ## 致谢
 
 本项目初始基于 [SmallPeaches/DanmakuRender](https://github.com/SmallPeaches/DanmakuRender) 进行深度重构与重写，并参考和使用了以下开源项目：
-[THMonster/danmaku](https://github.com/THMonster/danmaku)、[wbt5/real-url](https://github.com/wbt5/real-url)、[ForgQi/biliup](https://github.com/ForgQi/biliup)、[ForgQi/stream-gears](https://github.com/ForgQi/stream-gears)。
+[THMonster/danmaku](https://github.com/THMonster/danmaku)、[wbt5/real-url](https://github.com/wbt5/real-url)、[ForgQi/biliup](https://github.com/ForgQi/biliup)。
 
 **本程序仅供研究学习使用！**
