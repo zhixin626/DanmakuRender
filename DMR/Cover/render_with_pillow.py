@@ -32,7 +32,6 @@ BASE_FONT_SIZE = 100
 LINE_BUFF_RATIO = 0.45
 STROKE_WIDTH = 5
 
-NAME_TOP_Y = (4.0 - 3.4) * PX_PER_UNIT  # 81.0
 YEAR_FONT_SIZE = 230
 YEAR_UNDERLINE_BUFF = 14.0
 YEAR_UNDERLINE_WIDTH = 7
@@ -382,11 +381,6 @@ def render_template_cover(
         item["y"] += group_top
 
     name_item, time_item, replay_item = placed
-
-    # 对应 manimgl_cover_script.py: name.shift([0, 3.4, 0] - name.get_top())
-    if name_item["h"] > 0:
-        name_item["x"] = SAFE_CENTER_X - name_item["w"] / 2.0
-        name_item["y"] = NAME_TOP_Y
 
     # 年份 + 下划线（不随 fit_to_safe 缩放）
     year_str = str(year)
