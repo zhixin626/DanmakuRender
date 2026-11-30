@@ -1,4 +1,6 @@
 /.**
+!.gitignore
+!.gitattributes
 /直播回放**
 /logs/
 /venv/
