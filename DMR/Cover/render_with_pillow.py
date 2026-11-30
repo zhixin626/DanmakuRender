@@ -32,7 +32,12 @@ BASE_FONT_SIZE = 100
 LINE_BUFF_RATIO = 0.45
 STROKE_WIDTH = 5
 
-YEAR_FONT_SIZE = 230
+TEMPLATE_NAME_HEIGHT = 250.0
+TEMPLATE_TIME_HEIGHT = 190.0
+TEMPLATE_REPLAY_HEIGHT = 135.0
+TEMPLATE_LINE_GAP = 65.0
+
+YEAR_FONT_SIZE = 200
 YEAR_UNDERLINE_BUFF = 14.0
 YEAR_UNDERLINE_WIDTH = 7
 YEAR_NEXT_TO_BUFF = 34.0
@@ -336,6 +341,67 @@ def _draw_tapered_underline(canvas, x, center_y, width, max_thickness, color):
     canvas.alpha_composite(patch, dest=(dest_x, dest_y))
 
 
+def _fit_single_line(
+    text,
+    color,
+    target_h,
+    max_w=MAX_CONTENT_WIDTH,
+    font_path=None,
+    font_weight=None,
+):
+    """按固定目标高度排版单行文字，仅在超过 max_w 时独立等比缩窄。"""
+    rgba = _parse_color(color)
+    if not text:
+        return {
+            "text": "",
+            "color": rgba,
+            "font": None,
+            "bbox": (0, 0, 0, 0),
+            "w": 0.0,
+            "h": 0.0,
+            "x": 0.0,
+            "y": 0.0,
+        }
+
+    base_font = _load_font(
+        "primary", BASE_FONT_SIZE, font_path=font_path, font_weight=font_weight
+    )
+    _, w0, h0 = _measure_text(text, base_font)
+    if w0 <= 0 or h0 <= 0:
+        return {
+            "text": "",
+            "color": rgba,
+            "font": None,
+            "bbox": (0, 0, 0, 0),
+            "w": 0.0,
+            "h": 0.0,
+            "x": 0.0,
+            "y": 0.0,
+        }
+
+    scale = target_h / h0
+    if max_w > 0 and w0 * scale > max_w:
+        scale = max_w / w0
+
+    final_font = _load_font(
+        "primary",
+        BASE_FONT_SIZE * scale,
+        font_path=font_path,
+        font_weight=font_weight,
+    )
+    bbox, w, h = _measure_text(text, final_font)
+    return {
+        "text": text,
+        "color": rgba,
+        "font": final_font,
+        "bbox": bbox,
+        "w": w,
+        "h": h,
+        "x": 0.0,
+        "y": 0.0,
+    }
+
+
 def _save_image(image, output_dir, output_filename):
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -358,39 +424,49 @@ def render_template_cover(
     font_weight=None,
     year_font_path=None,
 ):
-    """使用 Pillow 渲染主播名 + 日期 + 年份模板封面。"""
+    """使用 Pillow 渲染主播名 + 日期 + 年份模板封面（固定基准字号 + 单行限宽）。"""
     edge = _edge_value(edge)
     canvas = _create_canvas(image_path, frame_opacity, transparent=False)
 
-    items = [
-        (str(name), color, 1.8),
-        (str(time), "#FFFFFF", 1.5),
-        ("直播回放", "#FFFFFF", 1.0),
-    ]
-    placed, group_w, group_h = _measure_stacked_lines(
-        items, edge, font_path=font_path, font_weight=font_weight
-    )
-    if not placed:
-        raise ValueError("封面文字不能为空")
-
-    # group.move_to(safe_rec)
-    group_left = SAFE_CENTER_X - group_w / 2.0
-    group_top = SAFE_CENTER_Y - group_h / 2.0
-    for item in placed:
-        item["x"] += group_left
-        item["y"] += group_top
-
-    name_item, time_item, replay_item = placed
-
-    # 年份 + 下划线（不随 fit_to_safe 缩放）
     year_str = str(year)
     year_font = _load_font("year", YEAR_FONT_SIZE, font_path=year_font_path)
     year_bbox, year_w, year_h = _measure_text(year_str, year_font)
     year_rgba = _parse_color(color)
 
+    time_max_w = MAX_CONTENT_WIDTH - (year_w + YEAR_NEXT_TO_BUFF if year_w > 0 and year_h > 0 else 0.0)
+    name_item = _fit_single_line(
+        str(name), color, TEMPLATE_NAME_HEIGHT,
+        max_w=MAX_CONTENT_WIDTH, font_path=font_path, font_weight=font_weight,
+    )
+    time_item = _fit_single_line(
+        str(time), "#FFFFFF", TEMPLATE_TIME_HEIGHT,
+        max_w=max(200.0, time_max_w), font_path=font_path, font_weight=font_weight,
+    )
+    replay_item = _fit_single_line(
+        "直播回放", "#FFFFFF", TEMPLATE_REPLAY_HEIGHT,
+        max_w=MAX_CONTENT_WIDTH, font_path=font_path, font_weight=font_weight,
+    )
+
+    placed = [name_item, time_item, replay_item]
+    non_empty = [it for it in placed if it["w"] > 0 and it["h"] > 0]
+    if not non_empty:
+        raise ValueError("封面文字不能为空")
+
+    group_w = max(it["w"] for it in placed)
+    total_h = sum(it["h"] for it in non_empty) + TEMPLATE_LINE_GAP * (len(non_empty) - 1)
+    cur_y = SAFE_CENTER_Y - total_h / 2.0
+    for item in placed:
+        item["x"] = _aligned_left_x(item["w"], edge, 0.0, group_w / 2.0, group_w)
+        if item["h"] > 0:
+            item["y"] = cur_y
+            cur_y += item["h"] + TEMPLATE_LINE_GAP
+        else:
+            item["y"] = cur_y
+
     if year_w > 0 and year_h > 0:
-        anchor_right = time_item["x"] + time_item["w"] if time_item["h"] > 0 else name_item["x"] + name_item["w"]
-        anchor_bottom = time_item["y"] + time_item["h"] if time_item["h"] > 0 else name_item["y"] + name_item["h"]
+        anchor_item = time_item if time_item["h"] > 0 else non_empty[0]
+        anchor_right = anchor_item["x"] + anchor_item["w"]
+        anchor_bottom = anchor_item["y"] + anchor_item["h"]
         year_group_h = year_h + YEAR_UNDERLINE_BUFF + YEAR_UNDERLINE_WIDTH
         year_x = anchor_right + YEAR_NEXT_TO_BUFF
         year_y = anchor_bottom - year_group_h
