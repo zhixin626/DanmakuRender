@@ -24,9 +24,9 @@ if __name__ == '__main__':
         print('https://github.com/zhixin626/DanmakuRender')
         sys.exit(0)
 
-    locked, config_dir = acquire_instance_lock(args.config)
+    locked, detail = acquire_instance_lock(args.config)
     if not locked:
-        print(f'[DanmakuRender] 检测到配置目录 {config_dir} 已有实例正在运行，已阻止重复启动。')
+        print(f'[DanmakuRender] 检测到{detail}，已阻止重复启动。')
         sys.exit(1)
 
     config = Config(args.config)
