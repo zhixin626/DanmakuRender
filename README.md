@@ -102,6 +102,24 @@ upload_args:
 | `upload_args.bilibili.auto_append_period` | 按 `daily` / `monthly` 自动向历史稿件追加分 P |
 | `upload_args.bilibili.add_to_list` / `season_id` | 投稿后自动加入指定 B站合集 |
 | `common_event_args.auto_merge` | 同场直播结束后先按 `merge_args` 无损合并再上传 |
+| `bark_args.is_bark` | 开播手机推送开关（iOS Bark，配置方法见下方「开播手机提醒」） |
+
+### 开播手机提醒（Bark，可选）
+
+**Bark** 是一款免费的开源 iOS / iPadOS 推送工具。开启后，主播一开播就会向你的手机发送带主播头像与直播标题的弹窗通知，点击通知可直接跳转打开 **B站 / 抖音 / 斗鱼** App（仅需在录制电脑配置，支持 iPhone / iPad，无需额外客户端常驻）。
+
+1. **获取推送 Key**：在 App Store 搜索安装 **Bark**，打开 App 后从首页示例链接 `https://api.day.app/<你的Key>/这里改成你自己的推送内容` 中复制 `<你的Key>`（那串字母数字）。
+2. **写入 `.login_info/.env`**（Windows 资源管理器不能直接新建以 `.` 开头的文件，可在项目根目录运行下面一行 PowerShell 命令）：
+   ```powershell
+   New-Item -ItemType Directory -Force .login_info | Out-Null; Set-Content -Encoding UTF8 .login_info\.env "BARK_KEY=你的Key"
+   ```
+   > 如自建了 Bark 服务端，可在 `.login_info/.env` 再追加一行 `BARK_SERVER=https://你的域名`（不填默认使用官方公共服务器 `https://api.day.app`）；`.login_info/` 已在 `.gitignore` 中忽略，不会上传密钥。
+3. **开启推送开关**：在 `configs/global.yml` 全局开启，或只在想提醒的 `configs/DMR-<主播名>.yml` 中单独开启，完成后重启程序生效：
+   ```yaml
+   bark_args:
+     is_bark: true
+     sound: birdsong  # 可选铃声：birdsong / glass / healthnotification / silence
+   ```
 
 ---
 

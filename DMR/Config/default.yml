@@ -583,11 +583,18 @@ merge_args:
 # 合并器插件目前没有独立核心参数
 merger_kernel_args: {}
 
-# Bark 推送通知参数（可选）
+# Bark 开播推送参数（可选，仅支持 iOS / iPadOS Bark App）
+# 作用：主播开播时向手机发送弹窗提醒（含主播头像、直播标题，点击通知可直接跳转 B站 / 抖音 / 斗鱼 App）。
+# 配置步骤：
+#   1. 在 iPhone / iPad 的 App Store 安装「Bark」，打开后从首页示例链接
+#      https://api.day.app/<你的Key>/这里改成你自己的推送内容 中复制 <你的Key>
+#   2. 在项目根目录 .login_info/.env 中添加一行：BARK_KEY=<你的Key>
+#      （如使用自建 Bark 服务端，可再加一行 BARK_SERVER=https://你的域名；.login_info/ 已被 .gitignore 忽略）
+#   3. 在 configs/global.yml 全局开启，或在单个 configs/DMR-<主播名>.yml 中单独覆盖开启
 bark_args:
-  # 是否开启 Bark 推送，默认关闭
+  # 是否开启开播 Bark 推送，默认关闭
   is_bark: False
-  # 推送提示音
+  # 推送铃声，支持 Bark 内置铃声名（如 birdsong、glass、healthnotification、silence）
   sound: birdsong
 
 webservice_kernel_args:
