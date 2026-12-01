@@ -14,6 +14,7 @@ from .Uploader import Uploader
 from .Task import ReplayTask
 from .WebService import WebService
 from .utils import *
+from .utils.instance_lock import release_instance_lock
 
 
 class DMREngine(): # 被上层__init__调用 先被init初始化，后add_plugin，add_task
@@ -177,6 +178,7 @@ class DMREngine(): # 被上层__init__调用 先被init初始化，后add_plugin
             while not self.stoped:
                 if self.is_idle():
                     self.logger.info('所有任务已完成，正在重启程序...')
+                    release_instance_lock()
                     # 标记重启子进程，让 WebService 不再自动开新浏览器标签（原标签会自动重连）
                     subprocess.Popen([sys.executable] + sys.argv,
                                      env=dict(os.environ, DMR_NO_BROWSER='1'))

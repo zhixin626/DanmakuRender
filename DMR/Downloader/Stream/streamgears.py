@@ -51,6 +51,7 @@ class StreamgearsDownloader:
 
         self.logger = logging.getLogger(__name__)
         self.stoped = False
+        self.uuid = None
         self.streamgears_proc = None
         self._event_lock = threading.RLock()
         self._started_files = set()
@@ -153,6 +154,8 @@ class StreamgearsDownloader:
 
     def _recover_remaining_files(self, completed_at: float):
         """仅在子进程结束时兜底处理未收到完成事件的当前文件。"""
+        if not self.uuid:
+            return
         files = sorted(glob.glob(join(self.output_dir, f"*{self.uuid}*")))
         for observed_path in files:
             canonical = observed_path[:-5] if observed_path.lower().endswith(".part") else observed_path
