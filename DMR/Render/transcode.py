@@ -87,6 +87,7 @@ class Transcoder(BaseRender):
                                           progress_cb=progress_cb)
         if status:
             output_info:VideoInfo = copy.deepcopy(video)
+            output_info.dtype = 'transcoded_video'
             output_info.path = output
             output_info.file_id = uuid()
             output_info.size = os.path.getsize(output)

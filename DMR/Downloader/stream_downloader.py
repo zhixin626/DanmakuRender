@@ -271,7 +271,7 @@ class StreamDownloadTask(): # 被上层class Downloader():的new_task函数中�
         video_info = VideoInfo(
             path=filename,
             file_id=uuid(),
-            dtype='src_video',
+            dtype='raw_video',
             group_id=self.sess_id,
             segment_id=context["segment_id"],
             segment_start_time=start_time,

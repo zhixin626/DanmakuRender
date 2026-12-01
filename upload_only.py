@@ -52,22 +52,21 @@ logger.setLevel(logging.INFO)
 _MANUAL_GROUP_ID = "upload_only"
 
 
-VIDEO_TYPES = {"dm_video": "弹幕版", "src_video": "原画/转码"}
+VIDEO_TYPES = {"dm_video": "弹幕版", "transcoded_video": "转码版", "raw_video": "原画"}
 
 # 同时上传的分P数量（只有 biliwebapi 引擎支持并行，acfun 仍逐个上传）
 UPLOAD_ONLY_PARALLEL_PARTS = 2
 
 
 def upload_configs(config: Config, data: dict, vtype: str) -> list:
-    """任务里适用于 vtype 的上传配置（支持 dm_video+src_video 形式的键），
-    与主流程一样叠加在上传目标的全局默认之上。"""
+    """任务里适用于 vtype 的上传配置，与主流程一样叠加在上传目标的全局默认之上。"""
     targets = config.global_config["upload_args"]
-    for key, value in (data.get("upload_args") or {}).items():
-        if vtype in (part.strip() for part in str(key).split("+")):
-            return [
-                merge_dict(targets.get(cfg.get("target", "bilibili")) or {}, cfg)
-                for cfg in (value if isinstance(value, list) else [value])
-            ]
+    value = (data.get("upload_args") or {}).get(vtype)
+    if value:
+        return [
+            merge_dict(targets.get(cfg.get("target", "bilibili")) or {}, cfg)
+            for cfg in (value if isinstance(value, list) else [value])
+        ]
     return []
 
 

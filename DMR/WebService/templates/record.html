@@ -409,15 +409,17 @@
                     <thead><tr style="color:#999;">
                         <th style="text-align:left;padding:2px 6px;">段</th>
                         <th style="text-align:left;padding:2px 6px;">录制</th>
-                        <th style="text-align:left;padding:2px 6px;">弹幕</th>
+                        <th style="text-align:left;padding:2px 6px;">弹幕文件</th>
+                        <th style="text-align:left;padding:2px 6px;">弹幕版</th>
                         <th style="text-align:left;padding:2px 6px;">转码</th>
                     </tr></thead><tbody>`;
             g.segments.forEach(s => {
                 html += `<tr>
                     <td style="padding:2px 6px;">${s.seg}</td>
-                    <td style="padding:2px 6px;">${pcell(s.src_video_pre)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.raw_video)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.danmaku_file)}</td>
                     <td style="padding:2px 6px;">${pcell(s.dm_video)}</td>
-                    <td style="padding:2px 6px;">${pcell(s.src_video)}</td>
+                    <td style="padding:2px 6px;">${pcell(s.transcoded_video)}</td>
                 </tr>`;
             });
             html += '</tbody></table></div>';

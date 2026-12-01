@@ -9,19 +9,17 @@
      合并前由 split_by_duration 按时长上限（max_duration，默认 9.5 小时）把每组均匀分成几份，每份一个产物；
   2. 执行：每组由 merge_group 产出一个中间产物——timescale 无损对齐后 concat_copy，
      单段组直接复制直通（不重编码、不改动源文件）；放大音频时整组音频统一增益、只编码一次；
-  3. 提交：模板命名（多产物自动加 _partN）→ probe 建 VideoInfo →
-     **全部成功后**才统一 send2trash 源文件（remove_source 时）。
-  源文件在提交前绝不被修改/移动，失败重试安全。
+  3. 提交：模板命名（多产物自动加 _partN）→ probe 建 VideoInfo → 返回产物列表。
+  源文件在提交前绝不被修改/移动，合并完成后的源分段清理由 LiveEvents 按 clean_args.merge_source 统一派发给 Cleaner。
 
 job data 约定（由 liveevents 发来；pipe 为进程内 queue，可直接传 Python 对象）：
   {
     'taskname'        : str,
     'paths'           : [str, ...],     # 有序的待合并文件路径
-    'merge_type'      : str,            # 'dm_video' / 'src_video'，回显给 onMergeEnd
+    'merge_type'      : str,            # 'dm_video' / 'transcoded_video' / 'raw_video'，回显给 onMergeEnd
     'args'            : {               # 整个 merge_args（仿 uploader 的 'args'），merger 自己取：
         'is_amplify': bool, 'extra_gain_db': float,
         'file_name_template': str,      # 用 stime 格式化成输出文件名（多产物自动加 _partN）
-        'remove_source': bool,          # 全部合并成功后是否删源（send2trash，默认 True）
         'max_duration': float,          # 单个产物时长上限（秒），默认 34200=9.5 小时；0 不限制
     },
     'new_video_meta'  : {               # 用于构造合并后的 VideoInfo（会话/分组级字段）
@@ -43,8 +41,6 @@ from datetime import datetime
 from os.path import getsize
 from pathlib import Path
 from typing import List, Tuple
-
-from send2trash import send2trash
 
 from DMR.utils import *
 from DMR.utils.ffprobe import probe_media
@@ -168,14 +164,6 @@ class Merger():
                     resolution = meta.get('resolution') or (0, 0),
                 ))
 
-            # === 提交：全部成功才删源。删源失败只告警不中断——产物已成型，
-            # 重试整条流水线反而会在半删状态上重跑，留个源文件是更小的代价 ===
-            if args.get('remove_source', True):
-                for p in paths:
-                    try:
-                        send2trash(str(p))
-                    except Exception as e:
-                        self.logger.warning(f'删除源文件失败（已跳过）：{p}，{e}')
             return outputs
         finally:
             # 成功时产物已改名移出，目录里只剩残渣；失败时把本轮中间产物全部清掉

@@ -1181,7 +1181,7 @@ class WebApi:
                             if not f or not getattr(f, 'path', None):
                                 continue
                             st = slot.get('status')
-                            if st == 'ready' and vtype != 'src_video_pre':          # 渲染产物(原始录制源不算)
+                            if st == 'ready' and vtype not in ('raw_video', 'danmaku_file'):   # 渲染/转码产物(原始录制源与弹幕不算)
                                 rendered_done.append(_row(taskname, f))             # 已渲染(待合并/上传)
                             elif st == 'merged':
                                 merged_done.append(_row(taskname, f))               # 已合并(产物待上传/清理)

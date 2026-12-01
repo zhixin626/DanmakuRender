@@ -13,7 +13,7 @@ import yaml
 from .utils import filename_to_taskname, merge_dict
 
 # Folder suffix of each derived video type, as written by LiveEvents.
-OUTPUT_SUFFIXES = {"（弹幕版）": "dm_video", "（转码后）": "src_video"}
+OUTPUT_SUFFIXES = {"（弹幕版）": "dm_video", "（转码后）": "transcoded_video"}
 
 
 def input_path(prompt):

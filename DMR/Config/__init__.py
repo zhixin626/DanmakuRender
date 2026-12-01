@@ -136,8 +136,14 @@ class Config():
             if common_args.get('auto_upload'):
                 global_upload_args = self.global_config['upload_args']
                 replay_config['upload_args'] = {}
+                valid_upload_types = ('raw_video', 'transcoded_video', 'dm_video')
                 if _replay_config.get('upload_args'):
                     for upload_file_types, upload_args in _replay_config['upload_args'].items():
+                        if upload_file_types not in valid_upload_types:
+                            raise ValueError(
+                                f'不支持的 upload_args 键 {upload_file_types!r}，'
+                                f'仅支持 {valid_upload_types}（不再支持 "+" 拼接）'
+                            )
                         if isinstance(upload_args, dict):
                             upload_args = [upload_args]
                         replay_config['upload_args'][upload_file_types] = []
@@ -156,8 +162,17 @@ class Config():
             if common_args.get('auto_clean'):
                 global_clean_args = self.global_config['clean_args']
                 replay_config['clean_args'] = {}
+                valid_clean_types = (
+                    'raw_video', 'danmaku_file', 'transcoded_video', 'dm_video', 'merge_source'
+                )
+                valid_clean_methods = ('send2trash', 'delete', 'move')
                 if _replay_config.get('clean_args'):
                     for clean_file_types, clean_args in _replay_config['clean_args'].items():
+                        if clean_file_types not in valid_clean_types:
+                            raise ValueError(
+                                f'不支持的 clean_args 键 {clean_file_types!r}，'
+                                f'仅支持 {valid_clean_types}（不再支持 "+" 拼接）'
+                            )
                         if isinstance(clean_args, dict):
                             clean_args = [clean_args]
                         replay_config['clean_args'][clean_file_types] = []
@@ -165,8 +180,10 @@ class Config():
                             method = clean_arg.get('method')
                             if not method:
                                 continue
-                            if not global_clean_args.get(method):
-                                raise ValueError(f'不存在可用的清理方法 {method}.')
+                            if method not in valid_clean_methods or not global_clean_args.get(method):
+                                raise ValueError(
+                                    f'不支持的清理方法 {method!r}，仅支持 {valid_clean_methods}.'
+                                )
                             clean_config = merge_dict(
                                 deepcopy(global_clean_args[method]),
                                 clean_arg,

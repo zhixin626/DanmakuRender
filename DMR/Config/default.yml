@@ -538,58 +538,33 @@ cleaner_kernel_args:
   resume_pending: true
 
 # 清理器默认参数
-# 这里定义“清理方法”的公共参数；任务配置再以文件类型为键选择 method。
-# 任务清理条目可选 trigger: onRenderEnd / onUploadEnd / onMergeEnd / onLiveEnd；
-# 不写时程序根据已启用流程自动选择最后一个消费阶段。
+# 这里定义“清理方法”的公共参数；任务配置再以文件角色为键选择 method：
+#   raw_video        原始录播视频
+#   danmaku_file     弹幕记录文件（.jsonl）
+#   transcoded_video 转码后视频
+#   dm_video         弹幕版视频
+#   merge_source     合并完成后的零散源分段
+# 程序会在对应文件不再被后续流程使用时自动派发给清理器（不接受 '+' 拼接键名）。
 clean_args:
-  # 移动文件
-  move:
-    # 目标文件夹，可以使用关键字替换，文件夹不存在会自动创建
-    # 如果设置为"*TRASHBIN*"，那么文件将会被移动至回收站（需要操作系统支持）
-    dest: ~
-    # 清理延迟（秒），在上传完成后会过一段时间再清理，下同
-    # 如果指定多个清理任务，不同清理任务的延迟并不顺延，均会在上传完成后的指定时间后清理
-    delay: 86400
-    # 清理弹幕视频时同时清理原文件，默认false，下同
-    # 特别注意：应该只在不上传原文件的情况下使用此选项，否则可能会导致原视频上传失败
-    w_srcfile: False
-    # 清理原文件时同时清理转码前文件（如果有的话），默认true，下同
-    w_srcpre: True
-  # 复制文件
-  copy:
-    dest: ~
-    delay: 0
-    w_srcfile: False
-    w_srcpre: True
-  # 删除文件
-  delete:
-    delay: 172800
-    w_srcfile: False
-    w_srcpre: True
-  # 移入系统回收站，可恢复；任务配置中的 method 写 send2trash
+  # 移入系统回收站（可恢复）
   send2trash:
     delay: 172800
-    w_srcfile: False
-    w_srcpre: True
-  # 自定义命令
-  custom: 
-    # 命令行参数，可以使用关键字替换
-    # 为保证安全调用，请使用参数列表的形式，例如：['rm', '-rf', '{PATH}']
-    command: ~
-    # 是否等待命令执行完成
-    # 如果设置为false，那么程序会立即执行下一个清理任务，不会等待命令执行完成
-    # 注意：程序自带的其他清理方式均为同步执行(wait=True)
-    wait: True
-    delay: 0
-    w_srcfile: False
-    w_srcpre: True
+  # 直接永久删除
+  delete:
+    delay: 172800
+  # 移动到指定目录
+  move:
+    # 目标文件夹，可以使用关键字替换，文件夹不存在会自动创建
+    dest: ~
+    delay: 86400
 
 # 录制分段合并参数（可选，按 group_id 把同场直播的多个分段合并）
 # 开关在 common_event_args.auto_merge；这里只放合并的具体参数。
 # 分辨率一致的连续分段无损合并成一个文件；分辨率不一致时不做重编码，
-# 按「连续同分辨率」分成多个文件（单独的段直通复制），按时间顺序依次上传
+# 按「连续同分辨率」分成多个文件（单独的段直通复制），按时间顺序依次上传；
+# 合并成功后源分段统一按 clean_args.merge_source 清理。
 merge_args:
-  # 要合并的视频类型，可选 src_video / dm_video，可多选，例如 ['dm_video']
+  # 要合并的视频类型，可选 raw_video / transcoded_video / dm_video，可多选，例如 ['dm_video']
   merge_type: ~
   # 是否对合并后的音频做增益
   is_amplify: False
@@ -598,9 +573,6 @@ merge_args:
   # 合并后输出文件名模板，可用 {stime} 占位，例如 {stime.month:02d}月{stime.day:02d}日；
   # 因分辨率不一致产出多个文件时，自动按时间顺序追加 _part1/_part2 序号
   file_name_template: "{stime.month}月{stime.day}日"
-  # 全部合并成功后是否由 merger 删除被合并的源文件（send2trash 回收站）。
-  # false 则保留源文件、交给 cleaner 按 clean_args 统一清理
-  remove_source: True
   # 合并失败的重试次数（用尽后挂起转入 WebUI 人工处理队列）
   retry: 3
   # 单个合并视频的最长时长（秒），默认 34200 = 9.5 小时。合并前检查总时长，超过时用最少的份数

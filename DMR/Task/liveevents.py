@@ -10,6 +10,7 @@ from DMR.Render import get_engine, DEFAULT_ENGINE, RERENDER_ENGINE, TRANSCODE_EN
 from DMR.utils.bark_notifier import bark_notify_url
 from .baseevents import BaseEvents
 from ..utils import *
+from ..utils.dataclass import FileInfo
 from ..utils.utils import format_duration
 from ..utils.gifts_utils import generate_gift_statistics
 from ..utils.session_record import read_last_complete_session
@@ -97,21 +98,43 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
 
 
 
+    @staticmethod
+    def _new_video_state():
+        return {
+            'raw_video':        {'status': None, 'file': None, 'wait': []},
+            'danmaku_file':     {'status': None, 'file': None, 'wait': []},
+            'transcoded_video': {'status': None, 'file': None, 'wait': []},
+            'dm_video':         {'status': None, 'file': None, 'wait': []},
+        }
+
     def onLiveSegment(self, message:PipeMessage):
         self.logger.info(f'{self.name}: {message.msg}')
         video:VideoInfo = message.data
-        video_state = {
-            'src_video': {'status': None, 'file': None, 'wait': []},
-            'src_video_pre': {'status': None, 'file': None, 'wait': []},
-            'dm_video': {'status': None, 'file': None, 'wait': []},
-        }
+        video_state = self._new_video_state()
         if self.state_dict.get(video.group_id):
             self.state_dict[video.group_id].append(video_state)
         else:
             self.state_dict[video.group_id] = [video_state]
 
-        # 录到的源 flv 一律登记到 src_video_pre（方便后续上传/清理）
-        self.state_dict[video.group_id][-1]['src_video_pre'].update({'status': 'ready', 'file': video})
+        # 录到的原始视频登记到 raw_video，弹幕文件单独登记到 danmaku_file
+        seg_state = self.state_dict[video.group_id][-1]
+        seg_state['raw_video'].update({'status': 'ready', 'file': video})
+        dm_path = getattr(video, 'dm_file_id', None)
+        if dm_path and os.path.exists(dm_path):
+            dm_info = FileInfo(
+                path=dm_path,
+                file_id=uuid(),
+                dtype='danmaku_file',
+                group_id=video.group_id,
+                segment_id=video.segment_id,
+                segment_start_time=video.segment_start_time,
+                size=os.path.getsize(dm_path),
+                ctime=video.ctime,
+                streamer=video.streamer,
+                title=video.title,
+                taskname=video.taskname,
+            )
+            seg_state['danmaku_file'].update({'status': 'ready', 'file': dm_info})
 
         ret_msgs = []
         ret_msgs += self._check_for_transcode(video)   # 新段的渲染/转码按段派发
@@ -120,7 +143,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         return ret_msgs
 
     def _check_for_transcode(self, video):
-        """转码派发：auto_transcode 开则给原视频发转码任务（src_video 标 rendering）。返回消息列表。"""
+        """转码派发：auto_transcode 开则给原视频发转码任务（transcoded_video 标 rendering）。返回消息列表。"""
         ret_msgs = []
         if not self.config['common_event_args'].get('auto_transcode'):
             return ret_msgs
@@ -146,7 +169,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 "args": transcode_args,
             },
         )
-        slot = self.state_dict[video.group_id][-1]['src_video']
+        slot = self.state_dict[video.group_id][-1]['transcoded_video']
         slot['status'] = 'rendering'
         slot['wait'].append(transcode_msg.request_id)
         self._dispatched[transcode_msg.request_id] = transcode_msg
@@ -195,24 +218,18 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             self.logger.debug(f'No such group:{group_id}.')
 
         self._collect_session_data(group_id)      # 收集礼物/时长到 session_data
-        return self.reconcile(group_id, clean_trigger='onLiveEnd')
+        return self.reconcile(group_id)
 
-    def reconcile(self, group_id, clean_trigger=None):
-        """状态推进收口：任何事件改完状态后调它，统一决定该派发的合并/上传/清理，再持久化 + 回收。
+    def reconcile(self, group_id):
+        """状态推进收口：任何事件改完状态后调它，统一决定该派发的合并/上传/清理，再回收内存。
         各 _check_* 都幂等（只对够格的段派发并立刻改状态防重复），故每次统一重跑也安全。
-        clean_trigger 指明本轮清理阶段（onRenderEnd/onUploadEnd/onLiveEnd/onMergeEnd）；None=本轮不触发清理。
         注意：合并失败回滚走 onMergeError、不经此处，避免回滚后又被立刻重新派发合并。"""
+        if not group_id:
+            return []
         ret_msgs = []
         ret_msgs += self._check_for_merge(group_id)
         ret_msgs += self._check_for_upload(group_id)
-        if clean_trigger:
-            ret_msgs += self._check_for_clean(group_id, trigger=clean_trigger)
-        # 补查 onLiveEnd 清理：兜住「下播后才就绪」的段（典型是最后一段，渲染慢于下播）。
-        # 这种段就绪那拍带的是 onRenderEnd 等事件，与默认 onLiveEnd 触发器对不上会被跳过；
-        # 这里趁本组已下播，用对的 onLiveEnd 触发器再跑一次把它接住。clean_trigger 本就是
-        # onLiveEnd 时（下播事件那拍）不必重复跑。
-        if group_id in self.ended_dict and clean_trigger != 'onLiveEnd':
-            ret_msgs += self._check_for_clean(group_id, trigger='onLiveEnd')
+        ret_msgs += self._check_for_clean(group_id)
         ret_msgs += self._free_state_memory()
         return ret_msgs
 
@@ -239,6 +256,11 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             return ret_msgs
         video_types = list(self.state_dict[group_id][-1].keys())
         for vtype in video_types:
+            if vtype == 'danmaku_file':
+                continue
+            upload_arg = upload_args.get(vtype)
+            if not upload_arg:
+                continue
             # 该 vtype 的所有分段是否都就绪（merged/None 跳过，配合 _check_for_merge）
             videos = []
             for video_state in self.state_dict[group_id]:
@@ -253,32 +275,29 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             if not videos:
                 continue
 
-            for upload_file_types, upload_arg in upload_args.items():
-                if vtype not in upload_file_types.split('+'):
-                    continue
-                for upid, arg in enumerate(upload_arg):
-                    upload_group_id = videos[0].upload_group_id if hasattr(videos[0], 'upload_group_id') else group_id
-                    upload_msg = PipeMessage(
-                        source=self.name, target='uploader', event='newtask', request_id=uuid(),
-                        data={
-                            'taskname': self.name,
-                            'files': videos,
-                            'engine': arg['engine'],
-                            'stateless': True,
-                            'upload_group': upload_group_id+'_'+upload_file_types+'_'+str(upid),
-                            'session': session,
-                            'output_dir': str(self.src_path),
-                            'args': arg,
-                        })
-                    # 只标"真正进了这次上传"的分段（merge_src/cleaned/None 等未收集的槽不动）
-                    up_ids = set(id(v) for v in videos)
-                    for video_state in self.state_dict[group_id]:
-                        slot = video_state[vtype]
-                        if slot['file'] is not None and id(slot['file']) in up_ids:
-                            slot['status'] = 'uploading'
-                            slot['wait'].append(upload_msg.request_id)
-                    self._dispatched[upload_msg.request_id] = upload_msg
-                    ret_msgs.append(upload_msg)
+            for upid, arg in enumerate(upload_arg):
+                upload_group_id = videos[0].upload_group_id if hasattr(videos[0], 'upload_group_id') else group_id
+                upload_msg = PipeMessage(
+                    source=self.name, target='uploader', event='newtask', request_id=uuid(),
+                    data={
+                        'taskname': self.name,
+                        'files': videos,
+                        'engine': arg['engine'],
+                        'stateless': True,
+                        'upload_group': upload_group_id + '_' + vtype + '_' + str(upid),
+                        'session': session,
+                        'output_dir': str(self.src_path),
+                        'args': arg,
+                    })
+                # 只标"真正进了这次上传"的分段（merge_src/cleaned/None 等未收集的槽不动）
+                up_ids = set(id(v) for v in videos)
+                for video_state in self.state_dict[group_id]:
+                    slot = video_state[vtype]
+                    if slot['file'] is not None and id(slot['file']) in up_ids:
+                        slot['status'] = 'uploading'
+                        slot['wait'].append(upload_msg.request_id)
+                self._dispatched[upload_msg.request_id] = upload_msg
+                ret_msgs.append(upload_msg)
         return ret_msgs
 
     def onRenderEnd(self, message:PipeMessage):
@@ -313,7 +332,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                 if not state["_resolution_rerender_ids"]:
                     state["_resolution_rerender_pending"] = False
                     state["_resolution_rerender_done"] = True
-                return self.reconcile(group_id, clean_trigger="onRenderEnd")
+                return self.reconcile(group_id)
         if (
             config.get("_independent_retry")
             or video.group_id not in self.state_dict
@@ -332,7 +351,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                         self.state_dict[video.group_id][idx][vtype]['status'] = 'ready'
                         self.state_dict[video.group_id][idx][vtype]['file'] = video
 
-        return self.reconcile(video.group_id, clean_trigger='onRenderEnd')
+        return self.reconcile(video.group_id)
 
     def onUploadEnd(self, message:PipeMessage):
         self.logger.info(f'{self.name}: {message.msg}.')
@@ -351,7 +370,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                             self.state_dict[group_id][idx][vtype]['status'] = 'uploaded'
 
         # bvid 历史的读/写、是否追加，均由 biliwebapi 在 upload() 内自行处理（见 bvid_history）
-        return self.reconcile(target_group_id, clean_trigger='onUploadEnd')
+        return self.reconcile(target_group_id)
 
     def _check_for_merge(self, group_id):
         """异步合并派发：检查每个 merge_type 是否齐活（全 ready/uploaded），齐则把这些分段
@@ -367,7 +386,11 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             return []
 
         stime, _ = read_last_complete_session(self.src_path)   # stime 仅用于合并文件名模板
-        target_slot = {'src_video': 'src_video', 'dm_video': 'dm_video'}
+        target_slot = {
+            'raw_video': 'raw_video',
+            'transcoded_video': 'transcoded_video',
+            'dm_video': 'dm_video',
+        }
 
         ret_msgs = []
         resolution_decision = self._log_resolution_policy(group_id)
@@ -523,7 +546,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         session["_resolution_rerender_pending"] = True
         session["_resolution_rerender_ids"] = set()
         for index, state, slot, video in minority:
-            source = slot.get("source") or (state.get("src_video_pre") or {}).get("file")
+            source = slot.get("source") or (state.get("raw_video") or {}).get("file")
             if source is None:
                 session["_resolution_rerender_failed"] = True
                 session["_resolution_rerender_pending"] = False
@@ -560,14 +583,8 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         return messages
 
     def onMergeEnd(self, message: PipeMessage):
-        """Merger 回报合并完成：把被合并段按 remove_source 标状态、把合并产物按序作为新段追加，
-        再交给 reconcile 推进上传/清理。
-        产物是**有序列表**：分辨率一致时只有一个；不一致时 merger 按连续同分辨率分组，
-        每组一个产物（单段直通复制也算一个），列表按时间顺序排列——源段全被消费跳过，
-        上传收集到的天然就是这个顺序。
-        被合并的源段：merger 自己删了源(remove_source 默认 True)→ 标 cleaned(已无文件、终态)；
-        没删(remove_source False)→ 标 merge_src(留着，等 trigger 清，且不会被重合并)。
-        合并产物(merged)与源段一样受 dm_video 的 trigger 清理，不做产物/源区分（见 _check_for_clean）。"""
+        """Merger 回报合并完成：被合并源段标为 'merge_src'（交 Cleaner 按 merge_source 清理），
+        合并产物按序作为新段追加并标为 'merged'，再交给 reconcile 推进上传与清理。"""
         request_id = message.request_id
         self._dispatched.pop(request_id, None)
         data = message.data or {}
@@ -579,33 +596,23 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         if group_id not in self.state_dict:
             return []
 
-        # 1. 被合并的段：移除 request_id；merger 已删源→cleaned，未删→merged（防重合并、待清理）
-        remove_source = (self.config.get('merge_args') or {}).get('remove_source', True)
-        merged_status = 'cleaned' if remove_source else 'merge_src'   # 被合并的源段(删了=cleaned，留着=merge_src 待清理)
-        n_merged = 0
+        # 1. 被合并的源段统一标为 merge_src，交给 Cleaner 按 clean_args.merge_source 清理
         for vs in self.state_dict[group_id]:
             slot = vs.get(vt)
             if slot and request_id in slot['wait']:
                 slot['wait'].remove(request_id)
-                slot['status'] = merged_status
+                slot['status'] = 'merge_src'
                 slot.pop('_pre_merge_status', None)
-                n_merged += 1
 
         # 2. 合并产物按序逐个追加为新段（列表顺序 = 时间顺序 = 上传分P顺序）
         for merged_video in merged_videos:
-            new_state = {
-                'src_video':     {'status': None, 'file': None, 'wait': []},
-                'src_video_pre': {'status': None, 'file': None, 'wait': []},
-                'dm_video':      {'status': None, 'file': None, 'wait': []},
-            }
+            new_state = self._new_video_state()
             merged_video.segment_id = len(self.state_dict[group_id]) + 1
-            new_state.setdefault(vt, {'status': None, 'file': None, 'wait': []})
-            # 合并产物状态用 'merged'（区别于渲染产物 'ready'、被合并源段 'merge_src'）
             new_state[vt] = {'status': 'merged', 'file': merged_video, 'wait': []}
             self.state_dict[group_id].append(new_state)
 
-        # 3. 交给 reconcile：先看上传，再以 onMergeEnd trigger 清理（源段 + 合并产物一并）
-        return self.reconcile(group_id, clean_trigger='onMergeEnd')
+        # 3. 交给 reconcile：同时触发 merge_source 清理检查与合并产物上传
+        return self.reconcile(group_id)
 
     # ---- 失败挂起：每步重试用尽后转人工。挂起的段标 'holding'，登记到 held_tasks 供 WebUI ----
     def _locate_by_request(self, request_id):
@@ -701,11 +708,11 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             self._dispatched.pop(message.request_id, None)
             if not state["_resolution_rerender_ids"]:
                 state["_resolution_rerender_pending"] = False
-                return self.reconcile(group_id, clean_trigger=None)
+                return self.reconcile(group_id)
             return []
         slot['wait'] = [r for r in slot['wait'] if r != message.request_id]
         slot['status'] = 'holding'
-        src = (self.state_dict[group_id][seg_idx].get('src_video_pre') or {}).get('file')
+        src = (self.state_dict[group_id][seg_idx].get('raw_video') or {}).get('file')
         info = {
             'flv'  : getattr(src, 'path', None),
             'danmaku': getattr(src, 'dm_file_id', None),
@@ -714,7 +721,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         }
         self._add_hold('render', group_id, [seg_idx], vtype, info,
                        retry_msg=self._dispatched.pop(message.request_id, None))
-        return self.reconcile(group_id, clean_trigger=None)
+        return self.reconcile(group_id)
 
     def onMergeError(self, message:PipeMessage):
         """合并失败转人工：挂起参与的段，详情交 WebUI。"""
@@ -739,7 +746,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         }
         self._add_hold('merge', group_id, seg_idxs, vtype, info,
                        retry_msg=self._dispatched.pop(message.request_id, None))
-        return self.reconcile(group_id, clean_trigger=None)
+        return self.reconcile(group_id)
 
     def onUploadError(self, message:PipeMessage):
         """上传失败（含手动停止）转人工：挂起此段，详情交 WebUI。"""
@@ -772,7 +779,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
         }
         self._add_hold('upload', group_id, seg_idxs, vtype, info,
                        retry_msg=self._dispatched.pop(message.request_id, None))
-        return self.reconcile(group_id, clean_trigger=None)
+        return self.reconcile(group_id)
 
     def onRetry(self, message:PipeMessage):
         """人工处理「重试」：把挂起任务原来的渲染/合并/上传操作原样重发一次。"""
@@ -825,11 +832,11 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             self.logger.warning(f'{self.name}: 已忽略挂起任务 {hold_id}（{stage}），该段不再参与后续处理')
             self._drop_cover((hold.get('info') or {}).get('cover'))
             self.held_tasks.pop(hold_id, None)
-            return self.reconcile(group_id, clean_trigger=None)
+            return self.reconcile(group_id)
 
         if stage == 'render':
             seg_idx = hold['segs'][0]
-            src = (self.state_dict[group_id][seg_idx].get('src_video_pre') or {}).get('file')
+            src = (self.state_dict[group_id][seg_idx].get('raw_video') or {}).get('file')
             slot = self.state_dict[group_id][seg_idx][vtype]
             slot['status'], slot['file'], slot['wait'] = 'ready', self._build_videoinfo_from(src, result, vtype), []
         elif stage == 'merge':
@@ -841,11 +848,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                     tail_src = slot['file']
             merged = self._build_videoinfo_from(tail_src, result, vtype)
             merged.segment_id = len(self.state_dict[group_id]) + 1
-            new_state = {
-                'src_video':     {'status': None, 'file': None, 'wait': []},
-                'src_video_pre': {'status': None, 'file': None, 'wait': []},
-                'dm_video':      {'status': None, 'file': None, 'wait': []},
-            }
+            new_state = self._new_video_state()
             new_state[vtype] = {'status': 'merged', 'file': merged, 'wait': []}   # 合并产物
             self.state_dict[group_id].append(new_state)
         elif stage == 'upload':
@@ -855,8 +858,7 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
 
         self._drop_cover((hold.get('info') or {}).get('cover'))   # 生成的封面用完即删
         self.held_tasks.pop(hold_id, None)
-        # upload 完成后接着清理；render/merge 完成后让 reconcile 自然推进（合并/上传）
-        return self.reconcile(group_id, clean_trigger='onUploadEnd' if stage == 'upload' else None)
+        return self.reconcile(group_id)
 
     def _drop_cover(self, path):
         """删除生成的封面本地文件（仅上传挂起会带 cover；None/不存在都安全跳过）。"""
@@ -876,8 +878,9 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             try:
                 jsonl_paths = []
                 for video_state in self.state_dict.get(group_id, []):
-                    source = (video_state.get('src_video_pre') or {}).get('file')
-                    path = getattr(source, 'dm_file_id', None)
+                    source = (video_state.get('raw_video') or {}).get('file')
+                    dm_slot_file = (video_state.get('danmaku_file') or {}).get('file')
+                    path = getattr(source, 'dm_file_id', None) or getattr(dm_slot_file, 'path', None)
                     if path and str(path).lower().endswith('.jsonl'):
                         jsonl_paths.append(path)
                 raw_stat = generate_gift_statistics(
@@ -931,41 +934,16 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
                             if not info['wait']:
                                 info['status'] = 'cleaned'
                             affected = group_id
-        return self.reconcile(affected, clean_trigger=None)
+        return self.reconcile(affected)
 
-    def _default_clean_trigger(self):
-        """clean_args 条目不填 trigger 时的默认触发点：清理发生在该文件「最后一个消费阶段」之后。
-        优先级：上传 > 合并 > 下播。
-
-        渲染/转码不作为默认清理时机——清理一律在下播之后，而 onRenderEnd 是边录边渲、
-        多发生在下播前，用它当默认会过早。渲染场景落到 onLiveEnd（下播后清），下播后才渲完的
-        段由 reconcile 的「下播后每轮补查 onLiveEnd」兜住，不会漏。
-
-        注意：上传排在合并之前，当某 vtype「既实时上传又要合并」时这个默认会咬人——实时上传发生在
-        录制中(下播前)，但清理已被「下播后」硬下限挡住，真正清是在下播后，那时段可能已被合并消费。
-        碰到这种组合，请给该清理规则显式写 trigger: onMergeEnd 盖掉默认。"""
-        ev = self.config['common_event_args']
-        if ev.get('auto_upload'):
-            return 'onUploadEnd'
-        if ev.get('auto_merge'):
-            return 'onMergeEnd'
-        return 'onLiveEnd'
-
-    def _check_for_clean(self, group_id: str, trigger: str):
-        """生成清理任务。trigger（onRenderEnd/onUploadEnd/onLiveEnd/onMergeEnd）与 clean_args 各条目的
-        trigger 匹配，只处理匹配的条目；条目不填 trigger 则按 _default_clean_trigger 推断默认值。
-
-        trigger 不区分「合并产物 / 被合并的源」，只看是不是这个 vtype 的 trigger：是 dm_video 的
-        trigger 就清掉所有落地成型的 dm_video（产物 + 源一并）。只跳过在途/无文件/已清理的：
-        None(未参与)、rendering/uploading/merging/cleaning(在途，清了会毁坏)、cleaned(已清)。"""
+    def _check_for_clean(self, group_id: str):
+        """按每个文件角色的真实管线终点自动派发清理任务（均需在本场下播且无渲染挂起后触发）。"""
         ret_msgs = []
-        if not self.config['common_event_args'].get('auto_clean'):
+        ev = self.config['common_event_args']
+        if not ev.get('auto_clean'):
             return ret_msgs
-        # 硬下限：清理一律在下播之后。本组还没下播(不在 ended_dict)就一律不清，
-        # 避免清掉录制中仍可能被渲染/合并用到的文件——任何 trigger 都受此约束。
         if group_id not in self.ended_dict:
             return ret_msgs
-        clean_args = self.config.get('clean_args') or {}
 
         video_states = self.state_dict.get(group_id)
         if not video_states:
@@ -975,42 +953,60 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             for segment in video_states
             for slot in segment.values()
         ):
-            return ret_msgs  # Recovery still needs both source and completed sibling files.
+            return ret_msgs
 
-        # 落地成型、磁盘上有真实文件、可被清理的状态（不分产物/源）；在途/无文件/已清理的不在此列
-        cleanable = ('ready', 'uploaded', 'merged', 'merge_src')   # 渲染产物/已上传/合并产物/被合并源 都是真实文件，可清理
+        clean_args = self.config.get('clean_args') or {}
+        merge_types = set((self.config.get('merge_args') or {}).get('merge_type') or ())
+        upload_args = self.config.get('upload_args') or {}
+        auto_merge = bool(ev.get('auto_merge'))
+        auto_upload = bool(ev.get('auto_upload'))
 
-        for idx, video_state in enumerate(video_states):
+        for video_state in video_states:
             for vtype, info in video_state.items():
-                # 只清理与本 trigger 匹配状态的真实文件；其余状态(merging/cleaning/cleaned/None 等)一律跳过
-                if info.get('status') not in cleanable:
+                st = info.get('status')
+                file_obj = info.get('file')
+                if not file_obj:
                     continue
-                for clean_file_types, clean_arg in clean_args.items():
-                    if vtype not in clean_file_types.split('+') and clean_file_types != 'all':
+
+                if st == 'merge_src':
+                    clean_key = 'merge_source'
+                elif vtype == 'danmaku_file':
+                    if st != 'ready':
                         continue
-                    for arg in clean_arg:
-                        # trigger 不填则按开关推断默认值（上传>合并>渲染/转码>下播）
-                        if (arg.get('trigger') or self._default_clean_trigger()) != trigger:
+                    clean_key = 'danmaku_file'
+                elif vtype in ('raw_video', 'transcoded_video', 'dm_video'):
+                    if auto_merge and vtype in merge_types and st == 'ready':
+                        continue
+                    if auto_upload and vtype in upload_args:
+                        if st != 'uploaded':
                             continue
-                        if file := info['file']:
-                            clean_msg = PipeMessage(
-                                source=self.name,
-                                target='cleaner',
-                                event='newtask',
-                                request_id=uuid(),
-                                data={
-                                    'taskname': self.name,
-                                    'files'   : [file],
-                                    'method'  : arg['method'],
-                                    'delay'   : arg.get('delay', 0),
-                                    'args'    : arg,
-                                }
-                            )
-                            # 提交时标 cleaning + 挂 request_id；真正清理完成后由 onCleanEnd 标 cleaned
-                            self.state_dict[group_id][idx][vtype]['status'] = 'cleaning'
-                            self.state_dict[group_id][idx][vtype]['wait'].append(clean_msg.request_id)
-                            self.logger.debug(f'清理触发（{trigger}）: {file}')
-                            ret_msgs.append(clean_msg)
+                    elif st not in ('ready', 'merged'):
+                        continue
+                    clean_key = vtype
+                else:
+                    continue
+
+                rules = clean_args.get(clean_key) or []
+                if not rules:
+                    continue
+                for arg in rules:
+                    clean_msg = PipeMessage(
+                        source=self.name,
+                        target='cleaner',
+                        event='newtask',
+                        request_id=uuid(),
+                        data={
+                            'taskname': self.name,
+                            'files'   : [file_obj],
+                            'method'  : arg['method'],
+                            'delay'   : arg.get('delay', 0),
+                            'args'    : arg,
+                        },
+                    )
+                    info['status'] = 'cleaning'
+                    info['wait'].append(clean_msg.request_id)
+                    self.logger.debug(f'清理触发（{clean_key}）: {file_obj}')
+                    ret_msgs.append(clean_msg)
 
         return ret_msgs
 
@@ -1027,8 +1023,8 @@ class LiveEvents(BaseEvents): # 被 class ReplayTask()初始化
             final_status.append('uploaded')
         if self.config['common_event_args'].get('auto_clean'):
             final_status.append('cleaned')
-        # None=未参与；merge_src=被合并的源段(已消费)；cleaned=已清理（即便 auto_clean 关，merger
-        # remove_source 删源也会标它）：恒为终态。cleaning 默认不算终态，只有 ignore_cleaning(重启判断)时才放行。
+        # None=未参与；merge_src=未配置 merge_source 清理时的被合并源段；cleaned=已清理；
+        # cleaning 默认不算终态，只有 ignore_cleaning(重启判断)时才放行。
         terminal = ("merge_src", "cleaned", "stopped") + (
             ("cleaning",) if ignore_cleaning else ()
         )
