@@ -1,3 +1,4 @@
+> ⚠️ 本仓库已归档，项目已重构并迁移至新仓库：**[zhixin626/EmojiDanmakuRender](https://github.com/zhixin626/EmojiDanmakuRender)**
 # DanmakuRender
 
 面向 **B站 / 抖音 / 斗鱼** 的全自动直播录制与弹幕渲染工具：无人值守录制直播流与 `.jsonl` 弹幕，使用 GPU 将 **平台彩色表情包、3D 彩色 Emoji、礼物/SC/上舰面板** 烧录进视频，下播后自动无损合并分段、生成封面、投稿至 **B站 / AcFun** 并按规则清理源文件，内置 **WebUI** 管理界面。
